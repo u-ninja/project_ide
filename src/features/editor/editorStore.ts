@@ -21,10 +21,14 @@ export const isDirty = (t: Tab) => t.text !== t.savedText;
 interface EditorData {
   tabs: Tab[];
   activePath: string | null;
+  /** A request to scroll a file to a line (search results, "Used by"). `nonce` makes a repeat of the same request a new one. */
+  reveal: { path: string; line: number; nonce: number } | null;
 }
 
 interface EditorState extends EditorData {
   openFile: (rel: string) => Promise<void>;
+  /** Opens (or focuses) the file and asks the editor to reveal a 1-based line. */
+  openFileAt: (rel: string, line: number) => Promise<void>;
   setActive: (rel: string) => void;
   setContent: (rel: string, text: string) => void;
   save: (rel: string) => Promise<void>;
@@ -38,7 +42,7 @@ interface EditorState extends EditorData {
   closeAll: () => void;
 }
 
-export const initialEditorState: EditorData = { tabs: [], activePath: null };
+export const initialEditorState: EditorData = { tabs: [], activePath: null, reveal: null };
 
 export const useEditor = create<EditorState>((set, get) => {
   const find = (rel: string) => get().tabs.find((t) => t.path === rel);
@@ -85,6 +89,11 @@ export const useEditor = create<EditorState>((set, get) => {
         tab = { path: rel, text: "", savedText: "", mtimeMs: null, status: "error", error: fsErrorMessage(e) };
       }
       set((s) => ({ tabs: [...s.tabs, tab], activePath: rel }));
+    },
+
+    openFileAt: async (rel, line) => {
+      await get().openFile(rel);
+      set((s) => ({ reveal: { path: rel, line, nonce: (s.reveal?.nonce ?? 0) + 1 } }));
     },
 
     setActive: (rel) => set({ activePath: rel }),
@@ -145,6 +154,6 @@ export const useEditor = create<EditorState>((set, get) => {
       return true;
     },
 
-    closeAll: () => set({ tabs: [], activePath: null }),
+    closeAll: () => set({ tabs: [], activePath: null, reveal: null }),
   };
 });

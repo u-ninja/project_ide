@@ -15,6 +15,9 @@ pub enum IndexError {
     Store(String),
     #[error("indexing was cancelled")]
     Cancelled,
+    /// The user's search text is not valid (e.g. a broken regular expression).
+    #[error("{0}")]
+    Query(String),
 }
 
 // LEARN: `From` lets `?` convert a rusqlite error into ours automatically.

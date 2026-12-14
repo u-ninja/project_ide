@@ -42,6 +42,14 @@ pub struct IndexStats {
     pub symbols: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SymbolRow {
+    pub name: String,
+    pub kind: SymbolKind,
+    pub rel_path: String,
+    pub line: u32,
+}
+
 /// The persisted index (one SQLite file per project, outside the project folder).
 pub struct Store {
     conn: Connection,
@@ -334,6 +342,33 @@ impl Store {
                 let candidates = pairs.into_iter().map(|(file, symbol)| SymbolRef { file, symbol }).collect();
                 out.calls.push(CallLink { file, call: idx as usize, target, candidates, confidence });
             }
+        }
+        Ok(out)
+    }
+
+    /// Symbols whose name contains `query` (case-insensitive, `%`/`_` taken literally): names that
+    /// start with it first, then shorter names, then by path. Returns up to `limit` rows.
+    pub fn find_symbols(&self, query: &str, limit: usize) -> Result<Vec<SymbolRow>, IndexError> {
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        // `%` and `_` are wildcards in LIKE; escape them so a query is taken literally.
+        let escape = |s: &str| s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+        let (contains, prefix) = (format!("%{}%", escape(query)), format!("{}%", escape(query)));
+        let mut st = self.conn.prepare(
+            "SELECT s.name, s.kind, f.path, s.start_line FROM symbols s JOIN files f ON f.id = s.file_id \
+             WHERE s.name LIKE ?1 ESCAPE '\\' \
+             ORDER BY (CASE WHEN s.name LIKE ?2 ESCAPE '\\' THEN 0 ELSE 1 END), length(s.name), f.path, s.start_line \
+             LIMIT ?3",
+        )?;
+        let rows = st.query_map(params![contains, prefix, limit as i64], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, u32>(3)?))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (name, kind, rel_path, line) = row?;
+            let kind = SymbolKind::parse(&kind).ok_or_else(|| IndexError::Store("unreadable symbol kind in the index".into()))?;
+            out.push(SymbolRow { name, kind, rel_path, line });
         }
         Ok(out)
     }

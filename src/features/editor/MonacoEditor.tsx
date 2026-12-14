@@ -18,9 +18,11 @@ interface Props {
   onAction: (mode: Mode) => void;
   /** Lines to mark as "the code the assistant is working on". */
   highlight: { startLine: number; endLine: number } | null;
+  /** Scroll to this line when `nonce` is new (search results, "Used by"). */
+  reveal: { line: number; nonce: number } | null;
 }
 
-export function MonacoEditor({ path, language, value, onChange, onSave, onSelectionChange, onAction, highlight }: Props) {
+export function MonacoEditor({ path, language, value, onChange, onSave, onSelectionChange, onAction, highlight, reveal }: Props) {
   // Monaco registers its commands and listeners once at mount; refs let them call the
   // latest props.
   const saveRef = useRef(onSave);
@@ -28,11 +30,15 @@ export function MonacoEditor({ path, language, value, onChange, onSave, onSelect
   const actionRef = useRef(onAction);
   const pathRef = useRef(path);
   const highlightRef = useRef(highlight);
+  const revealRef = useRef(reveal);
+  const appliedNonce = useRef(0);
+  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   saveRef.current = onSave;
   selectionRef.current = onSelectionChange;
   actionRef.current = onAction;
   pathRef.current = path;
   highlightRef.current = highlight;
+  revealRef.current = reveal;
 
   const monacoRef = useRef<typeof Monaco | null>(null);
   const decorations = useRef<Monaco.editor.IEditorDecorationsCollection | null>(null);
@@ -54,12 +60,32 @@ export function MonacoEditor({ path, language, value, onChange, onSave, onSelect
   }
   useEffect(applyHighlight, [highlight, path]);
 
+  // Jump to a requested line once per request: centre it, put the cursor there, focus the editor,
+  // and flash the line so the eye finds it.
+  function applyReveal() {
+    const request = revealRef.current;
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!request || !editor || !monaco || request.nonce === appliedNonce.current) return;
+    appliedNonce.current = request.nonce;
+    editor.revealLineInCenter(request.line);
+    editor.setPosition({ lineNumber: request.line, column: 1 });
+    editor.focus();
+    const flash = editor.createDecorationsCollection([
+      { range: new monaco.Range(request.line, 1, request.line, 1), options: { isWholeLine: true, className: "njcode-reveal-line" } },
+    ]);
+    setTimeout(() => flash.clear(), 1500);
+  }
+  useEffect(applyReveal, [reveal?.nonce, path]);
+
   const beforeMount: BeforeMount = (monaco) => configureMonaco(monaco);
 
   const onMount: OnMount = (editor, monaco) => {
     monacoRef.current = monaco;
+    editorRef.current = editor;
     decorations.current = editor.createDecorationsCollection([]);
     applyHighlight();
+    applyReveal();
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
     // These override Monaco's own Cmd+K chord prefix (comment/fold chords), which we do not use.

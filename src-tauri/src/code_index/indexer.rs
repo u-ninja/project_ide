@@ -54,7 +54,10 @@ fn is_skipped_component(name: &str) -> bool {
 /// Every indexable file under `start` (a folder inside `root`), as project-relative paths.
 /// Honors .gitignore, skips hidden and known-heavy folders, and never follows symlinks, so a
 /// link pointing outside the project (or back at itself) cannot leak files or loop.
-fn scan_from(root: &Path, start: &Path) -> Vec<Scanned> {
+/// One walker configuration for indexing and searching, so both agree on what is "in the project":
+/// honors .gitignore (even outside a git repo), skips hidden and known-heavy folders, and never
+/// follows symlinks (a link pointing outside the project, or back at itself, cannot leak or loop).
+pub(crate) fn project_walker(start: &Path) -> WalkBuilder {
     let mut builder = WalkBuilder::new(start);
     builder
         .follow_links(false)
@@ -65,6 +68,11 @@ fn scan_from(root: &Path, start: &Path) -> Vec<Scanned> {
             let is_dir = e.file_type().is_some_and(|t| t.is_dir());
             !(is_dir && SKIP_DIRS.contains(&e.file_name().to_string_lossy().as_ref()))
         });
+    builder
+}
+
+fn scan_from(root: &Path, start: &Path) -> Vec<Scanned> {
+    let builder = project_walker(start);
     let mut out = Vec::new();
     for entry in builder.build().flatten() {
         // LEARN: `file_type()` here does not follow symlinks, so a symlink is "not a file" and is skipped.

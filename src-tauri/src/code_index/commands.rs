@@ -3,8 +3,14 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::fs::state::ProjectState;
+
+use super::search::{self, SearchResults, SymbolHit, TextMatch, TextOptions};
 use super::state::{Emit, IndexController, IndexStatus};
-use super::store::db_path_for;
+use super::store::{db_path_for, Store};
+
+/// Most results a search returns; the UI shows "showing the first N" beyond that.
+const SEARCH_LIMIT: usize = 500;
 
 /// Where indexing stands for the opened project (idle, indexing with progress, ready, disabled).
 #[tauri::command]
@@ -26,4 +32,42 @@ pub fn start_for_project(app: &AppHandle, root: &Path) {
         Ok(dir) => controller.start(root.to_path_buf(), db_path_for(&dir, root), emit),
         Err(e) => controller.disable(root, format!("no app data folder for the index: {e}"), emit),
     }
+}
+
+/// Text search over the opened project (literal by default, regex on request).
+#[tauri::command]
+pub async fn search_text(
+    query: String,
+    opts: TextOptions,
+    project: State<'_, ProjectState>,
+) -> Result<SearchResults<TextMatch>, String> {
+    let root = project.root().map_err(|e| e.to_string())?;
+    // LEARN: searching reads many files, so it runs on a blocking worker thread instead of the
+    // async runtime's threads. The nested `?`s unwrap "the thread failed" and then "the search failed".
+    tauri::async_runtime::spawn_blocking(move || search::search_text(&root, &query, &opts, SEARCH_LIMIT))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Symbol-name search in the index (partial results while the index is still being built).
+#[tauri::command]
+pub async fn search_symbols(
+    query: String,
+    project: State<'_, ProjectState>,
+    app: AppHandle,
+) -> Result<SearchResults<SymbolHit>, String> {
+    let root = project.root().map_err(|e| e.to_string())?;
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = db_path_for(&data_dir, &root);
+        if !db.exists() {
+            return Ok(SearchResults { items: Vec::new(), truncated: false }); // nothing indexed yet
+        }
+        let store = Store::connect(&db)?;
+        search::search_symbols(&store, &query, SEARCH_LIMIT)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
 }

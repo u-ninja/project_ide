@@ -19,8 +19,13 @@ vi.mock("./DiffViewer", () => ({
 }));
 // Monaco needs a real browser; the area is tested against a plain textarea stand-in.
 vi.mock("./MonacoEditor", () => ({
-  MonacoEditor: (p: { path: string; value: string; onChange: (t: string) => void }) => (
-    <textarea aria-label={`editor ${p.path}`} value={p.value} onChange={(e) => p.onChange(e.target.value)} />
+  MonacoEditor: (p: { path: string; value: string; onChange: (t: string) => void; reveal?: { line: number; nonce: number } | null }) => (
+    <textarea
+      aria-label={`editor ${p.path}`}
+      data-reveal={p.reveal ? `${p.reveal.line}#${p.reveal.nonce}` : ""}
+      value={p.value}
+      onChange={(e) => p.onChange(e.target.value)}
+    />
   ),
 }));
 
@@ -142,6 +147,16 @@ describe("EditorArea", () => {
     await userEvent.click(screen.getByRole("button", { name: "Compare" }));
     expect(await screen.findByText(/deleted on disk/i, { selector: "[data-testid=compare-note]" })).toBeInTheDocument();
     expect(screen.getByLabelText("your edits")).toHaveTextContent("mine");
+  });
+
+  it("passes a pending reveal to the editor only when it belongs to the file on screen", async () => {
+    fakeDisk({ "a.ts": "a", "b.ts": "b" });
+    await ed().openFile("a.ts");
+    await ed().openFileAt("b.ts", 7);
+    render(<EditorArea />);
+    expect(screen.getByLabelText("editor b.ts").getAttribute("data-reveal")).toMatch(/^7#\d+$/);
+    act(() => ed().setActive("a.ts"));
+    expect(screen.getByLabelText("editor a.ts")).toHaveAttribute("data-reveal", "");
   });
 
   it("closing a tab disposes its Monaco model so discarded edits cannot come back", async () => {

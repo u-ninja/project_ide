@@ -24,7 +24,7 @@ function Breadcrumb({ path }: { path: string }) {
 }
 
 export function EditorArea() {
-  const { tabs, activePath, setActive, setContent, save, closeTab, resolveConflict, openCompare, closeCompare } = useEditor();
+  const { tabs, activePath, reveal, setActive, setContent, save, closeTab, resolveConflict, openCompare, closeCompare } = useEditor();
   const active = tabs.find((t) => t.path === activePath);
   const setSelection = useSelection((s) => s.set);
   const setMode = useSelection((s) => s.setMode);
@@ -115,6 +115,7 @@ export function EditorArea() {
             onSelectionChange={setSelection}
             onAction={setMode}
             highlight={highlight}
+            reveal={reveal && reveal.path === active.path ? { line: reveal.line, nonce: reveal.nonce } : null}
           />
         )}
         {!compare && <SelectionToolbar />}

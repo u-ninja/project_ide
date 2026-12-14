@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { DirEntry, FileContent, FsError, ProjectInfo } from "../types/fs";
+import type { SearchResults, SymbolHit, TextMatch, TextOptions } from "../types/index";
 
 // The only place the frontend talks to Rust. Paths are always relative to the open project;
 // Rust enforces the boundary, so nothing here can reach outside it.
@@ -12,6 +13,9 @@ export const api = {
   // expectedMtimeMs = the mtime seen when the file was read; null = new file or confirmed overwrite.
   writeFile: (rel: string, text: string, expectedMtimeMs: number | null) =>
     invoke<number>("write_file", { rel, text, expectedMtimeMs }),
+  // Search commands report failures as plain text (e.g. an invalid regular expression).
+  searchText: (query: string, opts: TextOptions) => invoke<SearchResults<TextMatch>>("search_text", { query, opts }),
+  searchSymbols: (query: string) => invoke<SearchResults<SymbolHit>>("search_symbols", { query }),
 };
 
 export function isFsError(e: unknown): e is FsError {
@@ -19,6 +23,7 @@ export function isFsError(e: unknown): e is FsError {
 }
 
 export function fsErrorMessage(e: unknown): string {
+  if (typeof e === "string") return e;
   if (!isFsError(e)) return e instanceof Error ? e.message : "Something went wrong";
   switch (e.kind) {
     case "noProject":

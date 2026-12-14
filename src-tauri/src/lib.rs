@@ -37,6 +37,8 @@ pub fn run() {
             fs::commands::read_file,
             fs::commands::write_file,
             code_index::commands::index_status,
+            code_index::commands::search_text,
+            code_index::commands::search_symbols,
         ])
         // LEARN: no exceptions in Rust; run() returns Result (Ok | Err) as a value.
         // generate_context! embeds tauri.conf.json at compile time.

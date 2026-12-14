@@ -6,12 +6,12 @@ import { BottomPanel } from "./BottomPanel";
 import { StatusBar } from "./StatusBar";
 import { Toolbar } from "./Toolbar";
 
-type Props = { explorer: ReactNode; editor: ReactNode; assistant: ReactNode };
+type Props = { explorer: ReactNode; editor: ReactNode; assistant: ReactNode; sidebarLabel?: string };
 
 const vSep = "w-px flex-none bg-line hover:bg-accent focus-visible:bg-accent";
 const hSep = "h-px flex-none bg-line hover:bg-accent focus-visible:bg-accent";
 
-export function AppShell({ explorer, editor, assistant }: Props) {
+export function AppShell({ explorer, editor, assistant, sidebarLabel = "Explorer" }: Props) {
   const { sidebarWidth, assistantWidth, bottomHeight, setSize } = useLayout();
   const L = LAYOUT_LIMITS;
 
@@ -30,7 +30,7 @@ export function AppShell({ explorer, editor, assistant }: Props) {
             groupResizeBehavior="preserve-pixel-size"
             onResize={(s) => setSize("sidebarWidth", s.inPixels)}
           >
-            <aside aria-label="Explorer" className="h-full overflow-hidden bg-surface">
+            <aside aria-label={sidebarLabel} className="h-full overflow-hidden bg-surface">
               {explorer}
             </aside>
           </Panel>

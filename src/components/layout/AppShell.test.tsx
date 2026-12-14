@@ -30,6 +30,11 @@ describe("AppShell", () => {
     expect(screen.getByRole("complementary", { name: "AI assistant" })).toHaveTextContent("assistant-slot");
   });
 
+  it("names the left region after what it shows", () => {
+    render(<AppShell sidebarLabel="Search" explorer={<div />} editor={<div />} assistant={<div />} />);
+    expect(screen.getByRole("complementary", { name: "Search" })).toBeInTheDocument();
+  });
+
   it("gives icon-only toolbar and rail buttons accessible names", () => {
     setup();
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();

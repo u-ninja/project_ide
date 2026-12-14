@@ -5,6 +5,7 @@ pub mod indexer;
 pub mod language;
 pub mod model;
 pub mod resolve;
+pub mod search;
 pub mod state;
 pub mod store;
 pub mod tsconfig;

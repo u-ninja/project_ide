@@ -6,6 +6,9 @@
 .njcode-selected-line {
   background: color-mix(in srgb, var(--color-accent) 13%, transparent);
 }
+.njcode-reveal-line {
+  background: color-mix(in srgb, var(--color-accent) 28%, transparent);
+}
 .njcode-selected-gutter {
   border-left: 3px solid var(--color-accent);
   margin-left: 3px;

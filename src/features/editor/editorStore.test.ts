@@ -215,6 +215,25 @@ describe("editor store: close all", () => {
   });
 });
 
+describe("editor store: open at a line", () => {
+  it("opens the file and asks the editor to reveal the line", async () => {
+    fakeDisk({ "a.ts": "x\ny\nz" });
+    await ed().openFileAt("a.ts", 3);
+    expect(ed().activePath).toBe("a.ts");
+    expect(ed().reveal).toMatchObject({ path: "a.ts", line: 3 });
+  });
+
+  it("opening the same file at another line updates the reveal with a new nonce", async () => {
+    fakeDisk({ "a.ts": "x\ny\nz" });
+    await ed().openFileAt("a.ts", 1);
+    const first = ed().reveal!;
+    await ed().openFileAt("a.ts", 3);
+    expect(ed().reveal).toMatchObject({ path: "a.ts", line: 3 });
+    expect(ed().reveal!.nonce).toBeGreaterThan(first.nonce);
+    expect(ed().tabs).toHaveLength(1);
+  });
+});
+
 describe("editor store: closing", () => {
   it("closing a dirty tab does nothing until discard is confirmed", async () => {
     fakeDisk({ "a.ts": "old" });
