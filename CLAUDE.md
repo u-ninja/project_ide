@@ -1,4 +1,4 @@
-# Ninja Code
+# NJCode
 
 AI-native desktop IDE focused on helping developers understand AI-written code. Tauri 2 + Rust core, React 19 + TypeScript UI, Monaco editor.
 

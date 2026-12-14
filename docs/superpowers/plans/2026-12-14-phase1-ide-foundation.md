@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A runnable Ninja Code desktop app where you open a real folder, edit files in Monaco tabs, select code to get an Explain/Edit toolbar and an Explain panel, and receive signed auto-updates with What's new.
+**Goal:** A runnable NJCode desktop app where you open a real folder, edit files in Monaco tabs, select code to get an Explain/Edit toolbar and an Explain panel, and receive signed auto-updates with What's new.
 
 **Architecture:** Rust owns all filesystem access behind a workspace boundary and exposes four Tauri commands. React renders the shell from CSS-variable tokens; Zustand stores hold layout, tabs and selection. Monaco is the editor; the selection toolbar and Explain panel read real selection data from it.
 
@@ -44,9 +44,9 @@
 
 ### Task 2: Design tokens and app shell (#16, #18)
 
-**Files:** Create `src/styles/tokens.css`, `src/styles/index.css`, `src/stores/layout.ts`, `src/components/layout/{AppShell,Toolbar,ActivityRail,StatusBar,BottomPanel}.tsx`; Modify `src/main.tsx`, `src/App.tsx` (render `AppShell`), `src-tauri/tauri.conf.json` (title `Ninja Code`, 1440×900, min 1100×700); Test `src/stores/layout.test.ts`, `src/components/layout/AppShell.test.tsx`.
+**Files:** Create `src/styles/tokens.css`, `src/styles/index.css`, `src/stores/layout.ts`, `src/components/layout/{AppShell,Toolbar,ActivityRail,StatusBar,BottomPanel}.tsx`; Modify `src/main.tsx`, `src/App.tsx` (render `AppShell`), `src-tauri/tauri.conf.json` (title `NJCode`, 1440×900, min 1100×700); Test `src/stores/layout.test.ts`, `src/components/layout/AppShell.test.tsx`.
 
-**Interfaces:** Produces `useLayout(): { sidebarWidth:number; assistantWidth:number; bottomHeight:number; setSize(key: "sidebarWidth"|"assistantWidth"|"bottomHeight", px:number): void }`, persisted to `localStorage` key `ninja.layout`, clamped to sidebar 160–480, assistant 280–560, bottom 100–400, defaults 232, 372, 168. `AppShell` takes slots: `explorer`, `editor`, `assistant` as ReactNode props.
+**Interfaces:** Produces `useLayout(): { sidebarWidth:number; assistantWidth:number; bottomHeight:number; setSize(key: "sidebarWidth"|"assistantWidth"|"bottomHeight", px:number): void }`, persisted to `localStorage` key `njcode.layout`, clamped to sidebar 160–480, assistant 280–560, bottom 100–400, defaults 232, 372, 168. `AppShell` takes slots: `explorer`, `editor`, `assistant` as ReactNode props.
 
 - [ ] Step 1: Write failing tests: `layout store clamps sizes to limits`, `layout store restores persisted sizes`, `AppShell renders banner, navigation, main, complementary and contentinfo landmarks`.
 - [ ] Step 2: Run `pnpm test`; expect FAIL (modules missing).

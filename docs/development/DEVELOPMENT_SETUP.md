@@ -29,7 +29,7 @@ appear in that terminal, which is the fastest way to see a runtime crash.
 
 ## Notes
 
-- The Rust crate is `ninja-code`, its library `ninja_code_lib`.
+- The Rust crate is `njcode`, its library `njcode_lib`.
 - Monaco is bundled locally; its web workers are imported with the package's exports-map specifiers
   (`monaco-editor/language/json/json.worker?worker`), not `esm/vs/...`.
 - Releasing and the updater: [RELEASING.md](RELEASING.md).

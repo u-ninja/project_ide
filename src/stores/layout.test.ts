@@ -25,13 +25,13 @@ describe("layout store", () => {
 
   it("persists a change to localStorage", () => {
     useLayout.getState().setSize("sidebarWidth", 300);
-    const saved = JSON.parse(localStorage.getItem("ninja.layout") ?? "{}");
+    const saved = JSON.parse(localStorage.getItem("njcode.layout") ?? "{}");
     expect(saved.state.sidebarWidth).toBe(300);
   });
 
   it("restores persisted sizes", async () => {
     localStorage.setItem(
-      "ninja.layout",
+      "njcode.layout",
       JSON.stringify({ state: { sidebarWidth: 300, assistantWidth: 400, bottomHeight: 200 }, version: 0 }),
     );
     await useLayout.persist.rehydrate();

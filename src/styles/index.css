@@ -3,10 +3,10 @@
 
 /* Monaco decoration classes (global, applied by the editor): the code the assistant is
    working on gets a soft accent wash and a bar in the gutter. */
-.ninja-selected-line {
+.njcode-selected-line {
   background: color-mix(in srgb, var(--color-accent) 13%, transparent);
 }
-.ninja-selected-gutter {
+.njcode-selected-gutter {
   border-left: 3px solid var(--color-accent);
   margin-left: 3px;
 }

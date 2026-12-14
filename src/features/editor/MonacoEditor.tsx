@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { Mode, SelectionInput } from "../../stores/selection";
 import "./monacoWorkers"; // side effect: local Monaco + workers, no CDN
 import { configureMonaco } from "./configureMonaco";
-import { NINJA_THEME } from "./monacoTheme";
+import { NJCODE_THEME } from "./monacoTheme";
 
 interface Props {
   path: string;
@@ -46,7 +46,7 @@ export function MonacoEditor({ path, language, value, onChange, onSave, onSelect
         ? [
             {
               range: new monaco.Range(h.startLine, 1, h.endLine, 1),
-              options: { isWholeLine: true, className: "ninja-selected-line", linesDecorationsClassName: "ninja-selected-gutter" },
+              options: { isWholeLine: true, className: "njcode-selected-line", linesDecorationsClassName: "njcode-selected-gutter" },
             },
           ]
         : [],
@@ -96,7 +96,7 @@ export function MonacoEditor({ path, language, value, onChange, onSave, onSelect
       path={path}
       language={language}
       value={value}
-      theme={NINJA_THEME}
+      theme={NJCODE_THEME}
       beforeMount={beforeMount}
       onMount={onMount}
       onChange={(v) => onChange(v ?? "")}

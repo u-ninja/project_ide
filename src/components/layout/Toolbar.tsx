@@ -5,7 +5,7 @@ const ctl =
 export function Toolbar() {
   return (
     <header className="flex h-10 flex-none items-center gap-2 border-b border-line bg-panel px-3">
-      <span className="mr-1.5 text-body font-semibold tracking-wide text-strong">Ninja Code</span>
+      <span className="mr-1.5 text-body font-semibold tracking-wide text-strong">NJCode</span>
       <button type="button" className={ctl}>
         No project ▾
       </button>

@@ -1,9 +1,9 @@
 import type { editor } from "monaco-editor";
 
 // Colors from the approved mockup (see src/styles/tokens.css).
-export const NINJA_THEME = "ninja-dark";
+export const NJCODE_THEME = "njcode-dark";
 
-export const ninjaTheme: editor.IStandaloneThemeData = {
+export const njcodeTheme: editor.IStandaloneThemeData = {
   base: "vs-dark",
   inherit: true,
   rules: [

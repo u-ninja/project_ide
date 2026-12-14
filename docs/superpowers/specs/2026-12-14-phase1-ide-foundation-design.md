@@ -5,7 +5,7 @@ Status: awaiting approval. Teeme epic PIDE-2. UI reference: the approved mockup
 
 ## Intent
 
-Ninja Code exists because AI writes code faster than a developer can understand
+NJCode exists because AI writes code faster than a developer can understand
 it. Phase 1 builds the editor shell where understanding happens: open a project,
 read and edit files, select code and ask "what is this?" or "change this".
 Phase 1 has no AI behind those actions; it builds the surfaces and the real data
@@ -59,7 +59,7 @@ dialogs); react-resizable-panels; Zustand; Monaco with locally bundled workers
 
 ## Slices and acceptance evidence
 
-1. **Shell and tokens.** Window titled Ninja Code, sensible default size. Regions
+1. **Shell and tokens.** Window titled NJCode, sensible default size. Regions
    render and resize; sizes persist across restart. Evidence: screenshot vs mockup,
    Vitest for the persistence store.
 2. **Rust fs and explorer.** Commands: `open_project`, `list_dir`, `read_file`,

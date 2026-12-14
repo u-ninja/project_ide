@@ -1,7 +1,7 @@
 import { DiffEditor, type BeforeMount } from "@monaco-editor/react";
 import "./monacoWorkers"; // side effect: local Monaco + workers, no CDN
 import { configureMonaco } from "./configureMonaco";
-import { NINJA_THEME } from "./monacoTheme";
+import { NJCODE_THEME } from "./monacoTheme";
 
 interface Props {
   /** The file as it is on disk now. */
@@ -19,7 +19,7 @@ export function DiffViewer({ original, modified, language }: Props) {
       original={original}
       modified={modified}
       language={language}
-      theme={NINJA_THEME}
+      theme={NJCODE_THEME}
       beforeMount={beforeMount}
       options={{
         readOnly: true,

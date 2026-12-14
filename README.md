@@ -1,7 +1,7 @@
-# Ninja Code
+# NJCode
 
 An open-source, AI-native desktop IDE built around one problem: AI writes code faster than you
-can understand it. Ninja Code is an editor where you select code and see exactly what the
+can understand it. NJCode is an editor where you select code and see exactly what the
 assistant is working on, and where every AI change is meant to be visible, reviewable and
 reversible.
 

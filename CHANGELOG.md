@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Ninja Code. The section for a version is used as the release notes
+All notable changes to NJCode. The section for a version is used as the release notes
 and shown in the app's "What's new" dialog, so write it for users.
 
 ## [Unreleased]

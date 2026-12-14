@@ -1,6 +1,6 @@
 # Releasing and auto-update
 
-Ninja Code checks for updates at launch (production builds only) and from the status bar
+NJCode checks for updates at launch (production builds only) and from the status bar
 ("Check for updates"). When a newer signed version exists it shows a "What's new in X" dialog
 with the release notes, then downloads, verifies the signature, installs and relaunches.
 
@@ -26,8 +26,8 @@ with the release notes, then downloads, verifies the signature, installs and rel
 ## One-time setup (maintainer)
 
 1. Generate the signing key pair, protected with a password you keep:
-   `pnpm tauri signer generate -w ~/.tauri/ninja-code.key`
-2. Put the **public** key (`~/.tauri/ninja-code.key.pub`) into `plugins.updater.pubkey` in
+   `pnpm tauri signer generate -w ~/.tauri/njcode.key`
+2. Put the **public** key (`~/.tauri/njcode.key.pub`) into `plugins.updater.pubkey` in
    `src-tauri/tauri.conf.json` (it currently holds a placeholder, so updates cannot verify yet).
 3. Add repository secrets `TAURI_SIGNING_PRIVATE_KEY` (the private key file's content) and
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Back the private key up: if it is lost, installed

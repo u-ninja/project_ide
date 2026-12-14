@@ -2,7 +2,7 @@
 
 4 agents, 1 department. Files are in `.claude/agents/`.
 
-## Ninja Code
+## NJCode
 
 | Agent | Role | Model | Owns |
 | --- | --- | --- | --- |

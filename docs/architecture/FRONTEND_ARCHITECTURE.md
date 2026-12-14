@@ -18,7 +18,7 @@ React 19 + TypeScript 6 + Vite 8, styled with Tailwind v4 and CSS-variable desig
 
 ## Stores (Zustand)
 
-- `layout`: sidebar, assistant and bottom sizes, clamped, persisted to `localStorage` (`ninja.layout`).
+- `layout`: sidebar, assistant and bottom sizes, clamped, persisted to `localStorage` (`njcode.layout`).
 - `explorer`: opened project, cached folder listings, expanded folders, error. Opening another folder asks before
   discarding unsaved edits, then closes the old project's tabs.
 - `editor`: tabs `{ path, text, savedText, mtimeMs, status, compare? }`. `mtimeMs` is sent with every save; saves of

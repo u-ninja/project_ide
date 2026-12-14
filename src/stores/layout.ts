@@ -30,7 +30,7 @@ export const useLayout = create<LayoutState>()(
       },
     }),
     {
-      name: "ninja.layout",
+      name: "njcode.layout",
       // Persist only the sizes, not the setter function.
       partialize: (s) => ({
         sidebarWidth: s.sidebarWidth,

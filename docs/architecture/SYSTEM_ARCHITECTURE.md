@@ -1,6 +1,6 @@
 # System architecture
 
-Ninja Code is a Tauri 2 desktop app: a Rust core and a React + TypeScript UI in a system webview.
+NJCode is a Tauri 2 desktop app: a Rust core and a React + TypeScript UI in a system webview.
 
 ```
 React UI (src/)  --invoke-->  Tauri commands (src-tauri/src/fs/commands.rs)
