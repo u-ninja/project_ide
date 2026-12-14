@@ -1,30 +1,51 @@
 # Ninja Code
 
-An open-source, AI-native desktop IDE. Ninja Code writes code into the editor
-incrementally, so you can see, inspect, edit, approve or reject every change,
-and it helps you understand what you are building.
+An open-source, AI-native desktop IDE built around one problem: AI writes code faster than you
+can understand it. Ninja Code is an editor where you select code and see exactly what the
+assistant is working on, and where every AI change is meant to be visible, reviewable and
+reversible.
 
-> **Status: early development (Phase 0).** The Tauri 2 + React + TypeScript
-> scaffold exists. The IDE features below are planned, not implemented yet.
+> **Status: early development.** The editor foundation works. The AI features do not exist yet:
+> the Explain / Edit / Ask toolbar and the assistant panel show your real selection, but nothing
+> is sent to a model. See the roadmap below.
 
-## Stack
+## What works today
 
-Tauri 2 · Rust · React · TypeScript · Vite · pnpm. Planned: Monaco, Tree-sitter,
-React Flow, SQLite, Claude Code CLI and Ollama.
+- Desktop app (Tauri 2) with a toolbar, activity rail, and resizable explorer, editor and
+  assistant panels. Panel sizes persist.
+- Open any folder, browse it lazily (file-type icons, indent guides, keyboard navigation).
+- Monaco editor with tabs, syntax highlighting, breadcrumb, Cmd/Ctrl+S.
+- Safe saving: if a file changed on disk since you opened it, nothing is overwritten; you choose
+  to reload or overwrite. Deleted files are never silently recreated.
+- Select code to get an Explain / Edit / Ask toolbar; Explain shows the selected code, file and
+  lines in the assistant panel, with the lines highlighted in the editor.
+- Signed auto-update with a "What's new" dialog (needs the maintainer's signing key before it can
+  verify updates; see [releasing](docs/development/RELEASING.md)).
+
+## Roadmap
+
+Planned, not built: code intelligence (Tree-sitter), Claude Code and Ollama integration,
+incremental AI authoring with reviewable diffs, architecture explorer, git, terminal, VS Code
+extension compatibility (Open VSX). Tracked in the project board.
 
 ## Development
 
-Prerequisites: Rust (via [rustup](https://rustup.rs)), Node.js, pnpm, and the
+Prerequisites: Rust ([rustup](https://rustup.rs)), Node.js 22+, pnpm, and the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
 
 ```sh
 pnpm install
-pnpm tauri dev      # run the desktop app
-pnpm tauri build    # production build
+pnpm tauri dev                                # run the desktop app
+pnpm test                                     # frontend tests (Vitest)
+cargo test --manifest-path src-tauri/Cargo.toml   # Rust tests
+pnpm tauri build                              # release build
 ```
 
-pnpm is the only supported JavaScript package manager. Do not commit npm, yarn
-or bun lockfiles.
+pnpm is the only supported JavaScript package manager. Do not commit npm, yarn or bun lockfiles.
+
+More: [setup](docs/development/DEVELOPMENT_SETUP.md), [testing](docs/development/TESTING.md),
+[system architecture](docs/architecture/SYSTEM_ARCHITECTURE.md),
+[security model](docs/security/SECURITY_MODEL.md).
 
 ## Contributing
 
