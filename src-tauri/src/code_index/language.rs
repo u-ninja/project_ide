@@ -11,6 +11,23 @@ pub enum IndexError {
     Parse(String),
     #[error("{0}")]
     Io(String),
+    #[error("index database: {0}")]
+    Store(String),
+    #[error("indexing was cancelled")]
+    Cancelled,
+}
+
+// LEARN: `From` lets `?` convert a rusqlite error into ours automatically.
+impl From<rusqlite::Error> for IndexError {
+    fn from(e: rusqlite::Error) -> Self {
+        IndexError::Store(e.to_string())
+    }
+}
+
+impl From<std::io::Error> for IndexError {
+    fn from(e: std::io::Error) -> Self {
+        IndexError::Io(e.to_string())
+    }
 }
 
 // LEARN: a `trait` is an interface: a set of methods a type promises to have. `Sync` means it is

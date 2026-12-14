@@ -28,12 +28,15 @@ pub fn run() {
         })
         // LEARN: `manage` stores one shared value; commands ask for it with `State<'_, T>`.
         .manage(fs::state::ProjectState::default())
+        // LEARN: the index controller is shared app state too; commands read it with `State<'_, T>`.
+        .manage(code_index::state::IndexController::default())
         // LEARN: allow-list of commands the frontend may call (`invoke("read_file", ..)`).
         .invoke_handler(tauri::generate_handler![
             fs::commands::open_project,
             fs::commands::list_dir,
             fs::commands::read_file,
             fs::commands::write_file,
+            code_index::commands::index_status,
         ])
         // LEARN: no exceptions in Rust; run() returns Result (Ok | Err) as a value.
         // generate_context! embeds tauri.conf.json at compile time.

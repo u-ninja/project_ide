@@ -87,3 +87,59 @@ pub struct FileFacts {
     /// `export { a as b }`: the public name `b` and the index of the symbol `a`.
     pub export_aliases: Vec<(String, usize)>,
 }
+
+// LEARN: `impl` blocks add methods to a type. These two functions convert between the enum and
+// the short text stored in SQLite (an enum has no built-in "to string" in Rust).
+impl SymbolKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SymbolKind::Function => "function",
+            SymbolKind::Class => "class",
+            SymbolKind::Method => "method",
+            SymbolKind::Interface => "interface",
+            SymbolKind::TypeAlias => "type_alias",
+            SymbolKind::Enum => "enum",
+            SymbolKind::Variable => "variable",
+            SymbolKind::Component => "component",
+        }
+    }
+    pub fn parse(s: &str) -> Option<SymbolKind> {
+        Some(match s {
+            "function" => SymbolKind::Function,
+            "class" => SymbolKind::Class,
+            "method" => SymbolKind::Method,
+            "interface" => SymbolKind::Interface,
+            "type_alias" => SymbolKind::TypeAlias,
+            "enum" => SymbolKind::Enum,
+            "variable" => SymbolKind::Variable,
+            "component" => SymbolKind::Component,
+            _ => return None,
+        })
+    }
+}
+
+impl ImportKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ImportKind::Named => "named",
+            ImportKind::Default => "default",
+            ImportKind::Namespace => "namespace",
+            ImportKind::SideEffect => "side_effect",
+            ImportKind::ReExportNamed => "reexport_named",
+            ImportKind::ReExportAll => "reexport_all",
+            ImportKind::Dynamic => "dynamic",
+        }
+    }
+    pub fn parse(s: &str) -> Option<ImportKind> {
+        Some(match s {
+            "named" => ImportKind::Named,
+            "default" => ImportKind::Default,
+            "namespace" => ImportKind::Namespace,
+            "side_effect" => ImportKind::SideEffect,
+            "reexport_named" => ImportKind::ReExportNamed,
+            "reexport_all" => ImportKind::ReExportAll,
+            "dynamic" => ImportKind::Dynamic,
+            _ => return None,
+        })
+    }
+}

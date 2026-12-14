@@ -35,6 +35,28 @@ pub enum Confidence {
     Unresolved,
 }
 
+impl Confidence {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Confidence::SameFile => "same_file",
+            Confidence::ViaImport => "via_import",
+            Confidence::ByName => "by_name",
+            Confidence::External => "external",
+            Confidence::Unresolved => "unresolved",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Confidence> {
+        Some(match s {
+            "same_file" => Confidence::SameFile,
+            "via_import" => Confidence::ViaImport,
+            "by_name" => Confidence::ByName,
+            "external" => Confidence::External,
+            "unresolved" => Confidence::Unresolved,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallLink {
     pub file: String,
@@ -45,6 +67,7 @@ pub struct CallLink {
     pub confidence: Confidence,
 }
 
+#[derive(Debug, Clone)]
 pub struct IndexedFile {
     pub rel_path: String,
     pub facts: FileFacts,
@@ -58,7 +81,7 @@ pub struct ImportResolution {
     pub resolution: Resolution,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct ResolvedProject {
     pub imports: Vec<ImportResolution>,
     pub calls: Vec<CallLink>,

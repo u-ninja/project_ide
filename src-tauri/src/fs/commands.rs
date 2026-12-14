@@ -136,6 +136,8 @@ pub async fn open_project(
     let path = picked.into_path().map_err(|e| FsError::Io(e.to_string()))?;
     let info = project_info(&path)?;
     state.set(Path::new(&info.root).to_path_buf())?;
+    // Index the new project in the background (a previous project's run is cancelled).
+    crate::code_index::commands::start_for_project(&app, Path::new(&info.root));
     Ok(Some(info))
 }
 
