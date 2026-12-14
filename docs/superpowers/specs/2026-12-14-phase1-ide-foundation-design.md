@@ -22,6 +22,8 @@ they will use (selected text, line range, file path).
 - Design system from the mockup: dark neutral surfaces, one periwinkle accent,
   Inter and JetBrains Mono, compact 24px rows, visible focus states.
 - Rust owns all filesystem access, with a workspace boundary.
+- Auto-update: when a new version is released, the app tells the user, shows
+  What's new, downloads the signed update and restarts into it.
 
 ## Non-goals
 
@@ -71,6 +73,20 @@ dialogs); react-resizable-panels; Zustand; Monaco with locally bundled workers
 4. **Selection toolbar and Explain panel.** Toolbar placed from Monaco selection
    events; Explain shows file, range, selected text; selected lines stay highlighted
    with a gutter marker. Evidence: component tests, manual check.
+
+5. **Release pipeline and auto-update.** Tauri updater plugin (verify its current
+   docs first). Pushing a version tag runs a GitHub Actions build that publishes a
+   GitHub Release with signed installers and a `latest.json` manifest whose `notes`
+   come from the release notes (written from CHANGELOG.md). The app checks on launch
+   and on demand, shows a What's new dialog (version, notes, Install and restart /
+   Later), downloads with progress, verifies the signature, installs, relaunches.
+   Evidence: build two versions locally, serve a test manifest, update 0.1.0 to
+   0.1.1 and see the notes; a tampered or unsigned bundle is rejected.
+   Constraints: the update signing private key lives only in GitHub secrets and the
+   maintainer's keychain, never in the repo; the public key is in `tauri.conf.json`.
+   macOS: the updater signature is separate from Apple code signing. Without an
+   Apple Developer ID and notarization, first installs show a Gatekeeper warning;
+   that is a distribution decision for the maintainer, noted but not solved here.
 
 ## Left to the builder
 
