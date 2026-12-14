@@ -1,4 +1,4 @@
-import * as monaco from "monaco-editor";
+import * as monaco from 'monaco-editor'
 
 /**
  * Disposes the Monaco model for a closed tab. @monaco-editor/react names each model with
@@ -7,5 +7,5 @@ import * as monaco from "monaco-editor";
  * while the store believes the tab is clean, and the next save would write it to disk.
  */
 export function disposeModel(path: string): void {
-  monaco.editor.getModel(monaco.Uri.parse(path))?.dispose();
+	monaco.editor.getModel(monaco.Uri.parse(path))?.dispose()
 }

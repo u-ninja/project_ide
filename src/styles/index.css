@@ -1,41 +1,41 @@
-@import "tailwindcss";
-@import "./tokens.css";
+@import 'tailwindcss';
+@import './tokens.css';
 
 /* Monaco decoration classes (global, applied by the editor): the code the assistant is
    working on gets a soft accent wash and a bar in the gutter. */
 .njcode-selected-line {
-  background: color-mix(in srgb, var(--color-accent) 13%, transparent);
+	background: color-mix(in srgb, var(--color-accent) 13%, transparent);
 }
 .njcode-reveal-line {
-  background: color-mix(in srgb, var(--color-accent) 28%, transparent);
+	background: color-mix(in srgb, var(--color-accent) 28%, transparent);
 }
 .njcode-selected-gutter {
-  border-left: 3px solid var(--color-accent);
-  margin-left: 3px;
+	border-left: 3px solid var(--color-accent);
+	margin-left: 3px;
 }
 
 @layer base {
-  html,
-  body,
-  #root {
-    height: 100%;
-    margin: 0;
-  }
-  body {
-    background: var(--color-canvas);
-    color: var(--color-text);
-    font-family: var(--font-sans);
-    font-size: var(--text-ui);
-    -webkit-font-smoothing: antialiased;
-    overflow: hidden;
-  }
-  button {
-    font: inherit;
-    cursor: pointer;
-  }
-  /* Visible keyboard focus everywhere */
-  :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 1px;
-  }
+	html,
+	body,
+	#root {
+		height: 100%;
+		margin: 0;
+	}
+	body {
+		background: var(--color-canvas);
+		color: var(--color-text);
+		font-family: var(--font-sans);
+		font-size: var(--text-ui);
+		-webkit-font-smoothing: antialiased;
+		overflow: hidden;
+	}
+	button {
+		font: inherit;
+		cursor: pointer;
+	}
+	/* Visible keyboard focus everywhere */
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 1px;
+	}
 }

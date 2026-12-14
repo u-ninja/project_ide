@@ -19,12 +19,15 @@ reversible.
   the disk version with your edits side by side, then reload or overwrite. Deleted files are never silently recreated.
 - Select code to get an Explain / Edit / Ask toolbar; Explain shows the selected code, file and
   lines in the assistant panel, with the lines highlighted in the editor.
+- Code index (TypeScript/JavaScript): a background index of symbols, imports and calls. Explain shows
+  **Used by** for the selected code with a confidence label, and the Search panel searches text and
+  symbols across the project. See [code index](docs/architecture/CODE_INDEX.md).
 - Signed auto-update with a "What's new" dialog (needs the maintainer's signing key before it can
   verify updates; see [releasing](docs/development/RELEASING.md)).
 
 ## Roadmap
 
-Planned, not built: code intelligence (Tree-sitter), Claude Code and Ollama integration,
+Planned, not built: Claude Code and Ollama integration,
 incremental AI authoring with reviewable diffs, architecture explorer, git, terminal, VS Code
 extension compatibility (Open VSX). Tracked in the project board.
 
@@ -45,6 +48,7 @@ pnpm is the only supported JavaScript package manager. Do not commit npm, yarn o
 
 More: [setup](docs/development/DEVELOPMENT_SETUP.md), [testing](docs/development/TESTING.md),
 [system architecture](docs/architecture/SYSTEM_ARCHITECTURE.md),
+[code index](docs/architecture/CODE_INDEX.md),
 [security model](docs/security/SECURITY_MODEL.md).
 
 ## Contributing

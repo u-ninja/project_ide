@@ -13,7 +13,7 @@ AI-native desktop IDE focused on helping developers understand AI-written code. 
 - All filesystem and process access lives in Rust, behind the workspace boundary (`resolve_in_root`). Never overwrite user code silently; AI changes must be reviewable and reversible.
 - Docs describe implemented behaviour only.
 - Design: follow the approved mockup (https://claude.ai/artifact/G8i3BpRLq9HM1LXWSAwreV).
-- Plans live in `docs/superpowers/specs/` and `docs/superpowers/plans/`. Current: Phase 1 plan.
+- Plans live in `docs/superpowers/specs/` and `docs/superpowers/plans/`. Current: Phase 2 plan (code intelligence).
 - Teeme project 618 (PIDE): comment what was done and move issues only with evidence.
 
 ## Team agents

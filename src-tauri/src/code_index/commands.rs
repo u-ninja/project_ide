@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::fs::state::ProjectState;
 
 use super::search::{self, SearchResults, SymbolHit, TextMatch, TextOptions};
+use super::usages::{self, SymbolUsage};
 use super::state::{Emit, IndexController, IndexStatus};
 use super::store::{db_path_for, Store};
 
@@ -66,6 +67,29 @@ pub async fn search_symbols(
         }
         let store = Store::connect(&db)?;
         search::search_symbols(&store, &query, SEARCH_LIMIT)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+/// Who uses the symbols declared in a line range of a file (from the persisted index).
+#[tauri::command]
+pub async fn symbol_usages(
+    rel_path: String,
+    start_line: u32,
+    end_line: u32,
+    project: State<'_, ProjectState>,
+    app: AppHandle,
+) -> Result<Vec<SymbolUsage>, String> {
+    let root = project.root().map_err(|e| e.to_string())?;
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = db_path_for(&data_dir, &root);
+        if !db.exists() {
+            return Ok(Vec::new());
+        }
+        usages::usages_for_range(&Store::connect(&db)?, &rel_path, start_line, end_line)
     })
     .await
     .map_err(|e| e.to_string())?

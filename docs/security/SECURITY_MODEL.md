@@ -10,6 +10,7 @@ What is enforced today, and what is not yet.
 - **The UI cannot choose the project root.** `open_project` takes no path: Rust shows the native folder
   dialog and sets the root itself, so a script in the webview cannot point the backend at `/` and read the
   whole disk. The explorer drops the previous project's tabs and selection when another folder opens.
+- **Index and search stay inside the project.** The code index and text search use one walker that honors `.gitignore`, skips hidden and heavy folders and never follows symlinks, so a link pointing outside the project is not read. The index database is stored in the app data folder, not the project. Search is a library call (no `rg` process, no shell). Covered by unit tests.
 - **No silent overwrite.** A save sends the modified-time seen when the file was read. If the file
   changed or was deleted on disk, Rust refuses, the editor keeps the user's text, and the user
   chooses Reload or Overwrite. A deleted file is not recreated.

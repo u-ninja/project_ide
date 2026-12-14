@@ -39,6 +39,7 @@ pub fn run() {
             code_index::commands::index_status,
             code_index::commands::search_text,
             code_index::commands::search_symbols,
+            code_index::commands::symbol_usages,
         ])
         // LEARN: no exceptions in Rust; run() returns Result (Ok | Err) as a value.
         // generate_context! embeds tauri.conf.json at compile time.

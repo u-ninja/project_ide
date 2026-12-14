@@ -2,64 +2,64 @@ name: Release
 
 # Push a tag like v0.2.0 (after bumping the version everywhere and adding a CHANGELOG entry).
 on:
-  push:
-    tags: ["v*"]
+    push:
+        tags: ['v*']
 
 permissions:
-  contents: write
+    contents: write
 
 jobs:
-  release:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - args: "--target aarch64-apple-darwin"
-          - args: "--target x86_64-apple-darwin"
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
+    release:
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - args: '--target aarch64-apple-darwin'
+                    - args: '--target x86_64-apple-darwin'
+        runs-on: macos-latest
+        steps:
+            - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
+            - uses: pnpm/action-setup@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
+            - uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: aarch64-apple-darwin,x86_64-apple-darwin
+            - uses: swatinem/rust-cache@v2
+              with:
+                  workspaces: src-tauri
 
-      - name: Check the tag matches the app version
-        run: |
-          app_version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          if [ "v$app_version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match tauri.conf.json version $app_version" >&2
-            exit 1
-          fi
+            - name: Check the tag matches the app version
+              run: |
+                  app_version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+                  if [ "v$app_version" != "$GITHUB_REF_NAME" ]; then
+                    echo "Tag $GITHUB_REF_NAME does not match tauri.conf.json version $app_version" >&2
+                    exit 1
+                  fi
 
-      - name: Release notes from CHANGELOG.md
-        id: notes
-        run: |
-          delim="NOTES_$(openssl rand -hex 8)"
-          { echo "body<<$delim"; node scripts/release-notes.mjs "$GITHUB_REF_NAME"; echo "$delim"; } >> "$GITHUB_OUTPUT"
+            - name: Release notes from CHANGELOG.md
+              id: notes
+              run: |
+                  delim="NOTES_$(openssl rand -hex 8)"
+                  { echo "body<<$delim"; node scripts/release-notes.mjs "$GITHUB_REF_NAME"; echo "$delim"; } >> "$GITHUB_OUTPUT"
 
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm test
 
-      - uses: tauri-apps/tauri-action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "NJCode ${{ github.ref_name }}"
-          releaseBody: ${{ steps.notes.outputs.body }}
-          releaseDraft: false
-          prerelease: false
-          uploadUpdaterJson: true
-          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+            - uses: tauri-apps/tauri-action@v1
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+                  TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+              with:
+                  tagName: ${{ github.ref_name }}
+                  releaseName: 'NJCode ${{ github.ref_name }}'
+                  releaseBody: ${{ steps.notes.outputs.body }}
+                  releaseDraft: false
+                  prerelease: false
+                  uploadUpdaterJson: true
+                  args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json

@@ -10,6 +10,7 @@ pub mod state;
 pub mod store;
 pub mod tsconfig;
 pub mod typescript;
+pub mod usages;
 pub mod watcher;
 
 pub use language::{language_for_path, IndexError, Language};
