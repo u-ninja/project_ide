@@ -120,7 +120,9 @@ impl IndexController {
             match outcome {
                 Ok(stats) => {
                     publish(IndexStatus::ready(&root_text, stats));
-                    // keep the index current; the watcher belongs to this run only
+                    // keep the index current; the watcher belongs to this run only.
+                    // It starts only now, so files saved during the run above sent no events to
+                    // anyone: one more pass after it is up catches them (unchanged files are skipped).
                     let on_update = {
                         let publish = publish.clone();
                         let root_text = root_text.clone();
@@ -130,18 +132,31 @@ impl IndexController {
                             }
                         })
                     };
-                    if let Ok(watcher) = watch_project(root, db_path, on_update) {
+                    if let Ok(watcher) = watch_project(root.clone(), db_path.clone(), on_update) {
                         let mut inner = inner_arc.lock().unwrap();
-                        if generation.load(Ordering::SeqCst) == run_id {
-                            inner.watcher = Some(watcher);
+                        if generation.load(Ordering::SeqCst) != run_id {
+                            return; // a newer run took over while the watch was starting
                         }
+                        inner.watcher = Some(watcher);
+                    }
+                    let catch_up = Store::open(&db_path).and_then(|mut store| {
+                        let report = index_project(&root, &mut store, &cancel, &mut |_| {})?;
+                        Ok((report, store.stats()?))
+                    });
+                    if let Ok((report, stats)) = catch_up
+                        && (report.parsed > 0 || report.removed > 0)
+                    {
+                        publish(IndexStatus::ready(&root_text, stats));
                     }
                 }
                 Err(IndexError::Cancelled) => {} // a newer run (or stop) owns the status now
                 Err(e) => publish(IndexStatus::disabled(&root_text, e.to_string())),
             }
         });
-        self.inner.lock().unwrap().threads.push(handle);
+        let mut inner = self.inner.lock().unwrap();
+        // LEARN: `retain` keeps only the handles whose thread is still running; finished ones are dropped.
+        inner.threads.retain(|t| !t.is_finished());
+        inner.threads.push(handle);
     }
 
     pub fn status(&self) -> IndexStatus {
@@ -229,6 +244,30 @@ mod tests {
         assert!(log[first_b..].iter().all(|e| e.root.as_deref() == Some(b.path().to_str().unwrap())), "no status of the old project after the new one started");
         // the old project's database is intact
         assert!(Store::open(&d.path().join("a.sqlite")).is_ok());
+    }
+
+    #[test]
+    fn files_saved_during_the_first_run_are_not_left_stale() {
+        // The watcher starts after the first run, so it never sees edits made during it.
+        let (p, d) = (project(300), tempfile::tempdir().unwrap());
+        let root = p.path().to_path_buf();
+        let edited = Arc::new(AtomicBool::new(false));
+        let emit: Emit = {
+            let (root, edited) = (root.clone(), edited.clone());
+            Arc::new(move |s: &IndexStatus| {
+                if s.state == "indexing" && s.done >= 100 && !edited.swap(true, Ordering::SeqCst) {
+                    for i in 0..300 {
+                        fs::write(root.join(format!("f{i}.ts")), format!("export function f{i}() {{}}\nexport function g{i}() {{}}\n")).unwrap();
+                    }
+                }
+            })
+        };
+        let c = IndexController::default();
+        c.start(root, d.path().join("i.sqlite"), emit);
+        c.wait_idle();
+        assert!(edited.load(Ordering::SeqCst));
+        let s = c.status();
+        assert_eq!((s.state.as_str(), s.files, s.symbols), ("ready", 300, 600));
     }
 
     #[test]

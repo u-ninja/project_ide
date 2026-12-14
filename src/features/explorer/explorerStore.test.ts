@@ -3,6 +3,7 @@ import { initialEditorState, useEditor, type Tab } from '../editor/editorStore'
 import { initialSelectionState, useSelection } from '../../stores/selection'
 import { dir, fakeBackend, file } from '../../test/fakeBackend'
 import { initialExplorerState, useExplorer } from './explorerStore'
+import { resetSearch, useSearch } from '../search/searchStore'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 
@@ -60,6 +61,20 @@ describe('explorer store', () => {
 		const listSrc = calls.filter((c) => c.cmd === 'list_dir' && c.args.rel === 'src')
 		expect(listSrc).toHaveLength(1)
 		expect(useExplorer.getState().expanded.has('src')).toBe(true)
+	})
+
+	it("openFolder clears the old project's search query and results", async () => {
+		fakeBackend(TREE)
+		await useExplorer.getState().openFolder()
+		useSearch.setState({
+			query: 'save',
+			text: { items: [{ path: 'src/main.ts', line: 1, column: 1, text: 'save()' }], truncated: false },
+		} as never)
+		await useExplorer.getState().openFolder()
+		const s = useSearch.getState()
+		expect(s.query).toBe('')
+		expect(s.text).toBeNull()
+		resetSearch()
 	})
 
 	it('openFolder resets expanded state and cached children', async () => {

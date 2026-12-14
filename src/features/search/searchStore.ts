@@ -82,7 +82,7 @@ export const useSearch = create<SearchState>((set, get) => ({
 	},
 }))
 
-/** Back to the initial state, cancelling any pending or running search (used by tests). */
+/** Back to the initial state, cancelling any pending or running search. Called when a project opens. */
 export function resetSearch() {
 	clearTimeout(timer)
 	seq++

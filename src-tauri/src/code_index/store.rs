@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::{params, Connection, ErrorCode};
+use rusqlite::{params, Connection, ErrorCode, OpenFlags, TransactionBehavior};
 
 use super::language::IndexError;
 use super::model::*;
@@ -34,6 +34,26 @@ CREATE TABLE calls(
   target_symbol INTEGER, candidates TEXT, PRIMARY KEY(file_id, idx));
 CREATE INDEX calls_target ON calls(target_file, target_symbol);
 ";
+
+/// Forgets the links of calls (in any file) that point into the files with paths in [?1, ?2):
+/// their target or candidate symbol numbers are only valid for the version of the file they were
+/// resolved against. NULL confidence means "not resolved yet", so the next run resolves them again.
+// `instr` is a cheap pre-filter so json_each only runs on rows that mention a matching path.
+const CLEAR_LINKS_INTO: &str = "UPDATE calls SET confidence = NULL, target_file = NULL, target_symbol = NULL, candidates = NULL \
+     WHERE (target_file >= ?1 AND target_file < ?2) \
+        OR (candidates IS NOT NULL AND instr(candidates, ?3) > 0 AND EXISTS( \
+            SELECT 1 FROM json_each(calls.candidates) WHERE json_extract(value, '$[0]') >= ?1 AND json_extract(value, '$[0]') < ?2))";
+
+/// The [low, high) path range holding exactly `rel` ("a.ts" sorts right before "a.ts\0"),
+/// plus the text to pre-filter candidates by.
+fn exact_range(rel: &str) -> (String, String, String) {
+    (rel.to_string(), format!("{rel}\0"), rel.to_string())
+}
+
+/// The range of every path inside folder `dir_rel` (see `remove_prefix`).
+fn folder_range(dir_rel: &str) -> (String, String, String) {
+    (format!("{dir_rel}/"), format!("{dir_rel}0"), format!("{dir_rel}/"))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +103,19 @@ impl Store {
         Self::open_with(db_path, false)
     }
 
+    /// For read-only queries (search, Used by) that may run while the indexer is still creating or
+    /// rebuilding the file: never creates, migrates or deletes anything. `None` = no usable index yet.
+    // LEARN: opening without SQLITE_OPEN_CREATE means a missing file is an error, not a new empty one.
+    pub fn open_for_query(db_path: &Path) -> Result<Option<Store>, IndexError> {
+        if !db_path.exists() {
+            return Ok(None);
+        }
+        let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        conn.busy_timeout(Duration::from_secs(5))?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        Ok((version == SCHEMA_VERSION).then_some(Store { conn }))
+    }
+
     fn open_with(db_path: &Path, check: bool) -> Result<Store, IndexError> {
         if let Some(dir) = db_path.parent() {
             fs::create_dir_all(dir)?;
@@ -105,17 +138,27 @@ impl Store {
     }
 
     fn try_open(db_path: &Path, check: bool) -> Result<Store, OpenFailure> {
-        let conn = Connection::open(db_path).map_err(classify)?;
+        let mut conn = Connection::open(db_path).map_err(classify)?;
         conn.busy_timeout(Duration::from_secs(5)).map_err(classify)?;
         // WAL lets the UI read while the indexer writes.
         conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get::<_, String>(0)).map_err(classify)?;
         conn.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;").map_err(classify)?;
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(classify)?;
+        let mut version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(classify)?;
         if version == 0 {
-            // A fresh file. If it already holds foreign tables, treat it as unusable and rebuild.
-            conn.execute_batch(SCHEMA).map_err(|_| OpenFailure::Rebuild)?;
-            conn.pragma_update(None, "user_version", SCHEMA_VERSION).map_err(classify)?;
-        } else if version != SCHEMA_VERSION {
+            // A fresh file. Tables and version are written in one write transaction, so another
+            // connection sees either nothing or the finished schema, and two connections creating
+            // it at once cannot both try (the second re-reads the version and finds it done).
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(classify)?;
+            version = tx.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(classify)?;
+            if version == 0 {
+                // If it already holds foreign tables, treat it as unusable and rebuild.
+                tx.execute_batch(SCHEMA).map_err(|_| OpenFailure::Rebuild)?;
+                tx.pragma_update(None, "user_version", SCHEMA_VERSION).map_err(classify)?;
+                version = SCHEMA_VERSION;
+            }
+            tx.commit().map_err(classify)?;
+        }
+        if version != SCHEMA_VERSION {
             return Err(OpenFailure::Rebuild);
         } else if check {
             let verdict: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0)).map_err(classify)?;
@@ -138,6 +181,8 @@ impl Store {
         // stored or none of it (a crash or cancel never leaves half a file).
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM files WHERE path = ?1", [rel])?;
+        let (lo, hi, needle) = exact_range(rel);
+        tx.execute(CLEAR_LINKS_INTO, params![lo, hi, needle])?;
         tx.execute(
             "INSERT INTO files(path, mtime_ms, size, syntax_errors, default_export) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![rel, mtime_ms, size, facts.has_syntax_errors, facts.default_export.map(|i| i as i64)],
@@ -168,7 +213,11 @@ impl Store {
     }
 
     pub fn remove_file(&mut self, rel: &str) -> Result<(), IndexError> {
-        self.conn.execute("DELETE FROM files WHERE path = ?1", [rel])?;
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM files WHERE path = ?1", [rel])?;
+        let (lo, hi, needle) = exact_range(rel);
+        tx.execute(CLEAR_LINKS_INTO, params![lo, hi, needle])?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -176,8 +225,12 @@ impl Store {
     pub fn remove_prefix(&mut self, dir_rel: &str) -> Result<usize, IndexError> {
         // Paths "dir/..." sort between "dir/" and "dir0" ('0' is the character after '/'), which
         // avoids LIKE and its escaping rules and cannot match a sibling such as "dir2/x".
-        let (lo, hi) = (format!("{dir_rel}/"), format!("{dir_rel}0"));
-        Ok(self.conn.execute("DELETE FROM files WHERE path >= ?1 AND path < ?2", [lo, hi])?)
+        let (lo, hi, needle) = folder_range(dir_rel);
+        let tx = self.conn.transaction()?;
+        let removed = tx.execute("DELETE FROM files WHERE path >= ?1 AND path < ?2", [&lo, &hi])?;
+        tx.execute(CLEAR_LINKS_INTO, params![lo, hi, needle])?;
+        tx.commit()?;
+        Ok(removed)
     }
 
     pub fn load_all(&self) -> Result<Vec<IndexedFile>, IndexError> {
@@ -483,6 +536,31 @@ mod tests {
     }
 
     #[test]
+    fn replacing_a_file_drops_other_files_links_into_it_until_the_next_resolve() {
+        // Re-parsing b.ts renumbers its symbols; a saved link "a.ts calls b.ts symbol 0" would
+        // otherwise point at whatever symbol 0 is now, shown as certain, until resolve runs.
+        let t = tempfile::tempdir().unwrap();
+        let mut s = open(&t);
+        let a = facts("import { b } from \"./b\";\nb();\nsave();\n");
+        s.replace_file("a.ts", 1, 1, &a).unwrap();
+        s.replace_file("b.ts", 1, 1, &facts("export function b() {}\nexport function save() {}\n")).unwrap();
+        s.replace_file("c.ts", 1, 1, &facts("export function save() {}\n")).unwrap();
+        let files = s.load_all().unwrap();
+        let resolved = resolve_project_with(Path::new("/p"), &files, &|_| Default::default(), &|p| ["a.ts", "b.ts", "c.ts"].contains(&p));
+        assert!(resolved.calls.iter().any(|c| c.confidence == Confidence::ViaImport));
+        assert!(resolved.calls.iter().any(|c| c.confidence == Confidence::ByName));
+        s.save_links(&resolved).unwrap();
+
+        s.replace_file("b.ts", 2, 2, &facts("export function inserted() {}\nexport function b() {}\n")).unwrap();
+        let links = s.load_links().unwrap();
+        let into_b = |c: &CallLink| {
+            c.target.as_ref().is_some_and(|t| t.file == "b.ts") || c.candidates.iter().any(|r| r.file == "b.ts")
+        };
+        assert!(!links.calls.iter().any(into_b), "stale links into b.ts: {:?}", links.calls);
+        assert!(s.has_unresolved_links().unwrap(), "the next run re-resolves them");
+    }
+
+    #[test]
     fn data_survives_reopening() {
         let t = tempfile::tempdir().unwrap();
         {
@@ -533,5 +611,43 @@ mod tests {
         let blocker = t.path().join("file");
         fs::write(&blocker, "x").unwrap();
         assert!(Store::open(&blocker.join("sub").join("p.sqlite")).is_err());
+    }
+
+    #[test]
+    fn a_query_on_a_half_created_index_does_not_delete_it() {
+        // The indexer has created some tables but not yet set user_version when a search arrives.
+        let t = tempfile::tempdir().unwrap();
+        let db = t.path().join("p.sqlite");
+        {
+            let c = Connection::open(&db).unwrap();
+            c.execute_batch("CREATE TABLE files(id INTEGER PRIMARY KEY, path TEXT);").unwrap();
+        }
+        assert!(Store::open_for_query(&db).unwrap().is_none(), "not ready yet");
+        let c = Connection::open(&db).unwrap();
+        let tables: i64 = c.query_row("SELECT count(*) FROM sqlite_master WHERE name = 'files'", [], |r| r.get(0)).unwrap();
+        assert_eq!(tables, 1, "the writer's tables are untouched");
+    }
+
+    #[test]
+    fn a_query_never_creates_rebuilds_or_migrates() {
+        let t = tempfile::tempdir().unwrap();
+        let db = t.path().join("p.sqlite");
+        assert!(Store::open_for_query(&db).unwrap().is_none(), "missing file: nothing indexed yet");
+        assert!(!db.exists(), "a query does not create the file");
+        {
+            let c = Connection::open(&db).unwrap();
+            c.execute_batch("CREATE TABLE files(x); PRAGMA user_version = 99;").unwrap();
+        }
+        assert!(Store::open_for_query(&db).unwrap().is_none());
+        let c = Connection::open(&db).unwrap();
+        assert_eq!(c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 99, "left for the indexer to rebuild");
+    }
+
+    #[test]
+    fn a_query_reads_a_ready_index() {
+        let t = tempfile::tempdir().unwrap();
+        let db = t.path().join("p.sqlite");
+        Store::open(&db).unwrap().replace_file("a.ts", 1, 1, &facts("const a = 1;\n")).unwrap();
+        assert_eq!(Store::open_for_query(&db).unwrap().unwrap().stats().unwrap().files, 1);
     }
 }

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { api, fsErrorMessage } from '../../lib/api'
 import type { DirEntry, ProjectInfo } from '../../types/fs'
 import { isDirty, useEditor } from '../editor/editorStore'
+import { resetSearch } from '../search/searchStore'
 
 interface ExplorerData {
 	project: ProjectInfo | null
@@ -43,6 +44,9 @@ export const useExplorer = create<ExplorerState>((set, get) => ({
 			const project = await api.openProject()
 			if (!project) return
 			useEditor.getState().closeAll()
+			// Search hits are relative paths too: an old hit would open the same path in the new
+			// project. resetSearch also drops a search still in flight.
+			resetSearch()
 			const root = await api.listDir('')
 			set({ project, children: { '': root }, expanded: new Set(), error: null })
 		} catch (e) {

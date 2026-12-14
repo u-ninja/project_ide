@@ -94,16 +94,40 @@ fn make_match(rel_path: &str, line_no: u64, line: &str, start: usize, end: usize
     TextMatch { rel_path: rel_path.to_string(), line: line_no as u32, column, preview, match_start, match_len }
 }
 
+/// Longest query accepted (characters).
+pub const MAX_QUERY_CHARS: usize = 1000;
+/// Memory a regex may use once compiled, and for its matching cache. The library defaults (100 MB
+/// and 1 GB) let one typed pattern take a lot of memory; a pattern over this is an error instead.
+const REGEX_SIZE_LIMIT: usize = 10 << 20;
+const REGEX_DFA_LIMIT: usize = 10 << 20;
+
 /// Searches the text of every non-ignored file in the project (not only code files).
 pub fn search_text(root: &Path, query: &str, opts: &TextOptions, limit: usize) -> Result<SearchResults<TextMatch>, IndexError> {
+    search_text_while(root, query, opts, limit, &|| true)
+}
+
+/// Like `search_text`, but gives up with `Cancelled` as soon as `is_current` says a newer search
+/// has replaced this one (checked before each file).
+pub fn search_text_while(
+    root: &Path,
+    query: &str,
+    opts: &TextOptions,
+    limit: usize,
+    is_current: &dyn Fn() -> bool,
+) -> Result<SearchResults<TextMatch>, IndexError> {
     if query.is_empty() {
         return Ok(SearchResults { items: Vec::new(), truncated: false });
+    }
+    if query.chars().count() > MAX_QUERY_CHARS {
+        return Err(IndexError::Query(format!("The search text is too long (over {MAX_QUERY_CHARS} characters).")));
     }
     // LEARN: ripgrep's engine is a library: build a matcher once, then run a searcher over each file.
     // `fixed_strings(true)` makes the query literal, so `a.c` does not match `abc`.
     let matcher = RegexMatcherBuilder::new()
         .case_insensitive(!opts.case_sensitive)
         .fixed_strings(!opts.regex)
+        .size_limit(REGEX_SIZE_LIMIT)
+        .dfa_size_limit(REGEX_DFA_LIMIT)
         .build(query)
         .map_err(|e| IndexError::Query(format!("Invalid regular expression: {e}")))?;
     let root = root.canonicalize()?;
@@ -114,6 +138,9 @@ pub fn search_text(root: &Path, query: &str, opts: &TextOptions, limit: usize) -
     let mut items: Vec<TextMatch> = Vec::new();
     let mut truncated = false;
     'files: for entry in walker.build().flatten() {
+        if !is_current() {
+            return Err(IndexError::Cancelled);
+        }
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
         }
@@ -205,6 +232,39 @@ mod tests {
         let err = search_text(t.path(), "(", &re, 500).unwrap_err();
         assert!(matches!(err, IndexError::Query(_)));
         assert!(err.to_string().to_lowercase().contains("regular expression"), "{err}");
+    }
+
+    #[test]
+    fn an_overlong_query_is_refused_with_a_message() {
+        let t = tempfile::tempdir().unwrap();
+        write(t.path(), "a.ts", "x\n");
+        let err = search_text(t.path(), &"x".repeat(MAX_QUERY_CHARS + 1), &TextOptions::default(), 500).unwrap_err();
+        assert!(matches!(err, IndexError::Query(_)), "{err}");
+    }
+
+    #[test]
+    fn a_regex_too_big_to_compile_is_a_readable_error_not_a_memory_blowup() {
+        let t = tempfile::tempdir().unwrap();
+        write(t.path(), "a.ts", "x\n");
+        let re = TextOptions { regex: true, ..Default::default() };
+        let err = search_text(t.path(), r"(?:\w{100}){10}", &re, 500).unwrap_err();
+        assert!(matches!(err, IndexError::Query(_)), "{err}");
+    }
+
+    #[test]
+    fn a_search_that_is_no_longer_current_stops_between_files() {
+        let t = tempfile::tempdir().unwrap();
+        for i in 0..20 {
+            write(t.path(), &format!("f{i:02}.ts"), "needle\n");
+        }
+        let checks = std::cell::Cell::new(0);
+        let is_current = || {
+            checks.set(checks.get() + 1);
+            checks.get() <= 3
+        };
+        let r = search_text_while(t.path(), "needle", &TextOptions::default(), 500, &is_current);
+        assert!(matches!(r, Err(IndexError::Cancelled)), "{r:?}");
+        assert!(checks.get() <= 5, "stopped early, after {} checks", checks.get());
     }
 
     #[test]

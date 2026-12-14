@@ -128,11 +128,39 @@ fn index_file(store: &mut Store, s: &Scanned, report: &mut IndexReport) -> Resul
     Ok(())
 }
 
+/// True if some folder between `root` and `rel` (not counting `rel` itself) is a symlink or not a
+/// folder. A path through such a link really points somewhere else, maybe outside the project.
+/// A missing folder is not a symlink, so a deleted path can still be removed from the index.
+// LEARN: `symlink_metadata` is like `lstat`: it describes the link itself instead of following it.
+fn goes_through_a_link(root: &Path, rel: &Path) -> bool {
+    let mut at = root.to_path_buf();
+    let mut parts: Vec<_> = rel.components().collect();
+    parts.pop();
+    for part in parts {
+        at.push(part);
+        match fs::symlink_metadata(&at) {
+            Ok(m) if m.is_dir() => {}
+            Ok(_) => return true,
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
+/// `rel` is a real file inside `root`: no symlink anywhere on the way, the file included.
+fn is_project_file(root: &Path, rel: &str) -> bool {
+    let rel = Path::new(rel);
+    if rel.components().any(|c| !matches!(c, std::path::Component::Normal(_))) || goes_through_a_link(root, rel) {
+        return false;
+    }
+    fs::symlink_metadata(root.join(rel)).is_ok_and(|m| m.is_file())
+}
+
 fn resolve_and_save(root: &Path, store: &mut Store) -> Result<(), IndexError> {
     let files = store.load_all()?;
     let known: HashSet<&str> = files.iter().map(|f| f.rel_path.as_str()).collect();
     // an import of a .css or .json file is internal too, so fall back to the disk
-    let exists = |rel: &str| known.contains(rel) || root.join(rel).is_file();
+    let exists = |rel: &str| known.contains(rel) || is_project_file(root, rel);
     let resolved = resolve_project(root, &files, &exists);
     store.save_links(&resolved)
 }
@@ -190,6 +218,10 @@ pub fn index_paths(root: &Path, store: &mut Store, paths: &[PathBuf]) -> Result<
     let mut changed = false;
     for path in paths {
         let Ok(rel_path) = path.strip_prefix(&root) else { continue };
+        // the watcher may report paths through a symlinked folder that leads outside the project
+        if goes_through_a_link(&root, rel_path) {
+            continue;
+        }
         let parts: Vec<String> = rel_path.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
         if parts.is_empty() || parts.iter().any(|p| is_skipped_component(p)) {
             continue;
@@ -479,6 +511,37 @@ mod tests {
         let root = p.path().canonicalize().unwrap();
         index_paths(&root, &mut s, &[other.path().join("x.ts"), root.join("node_modules/m/i.ts"), root.join(".git/hooks/h.ts")]).unwrap();
         assert!(names(&s).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn index_paths_never_follows_a_symlinked_folder_outside_the_project() {
+        // A recursive watch on Linux follows symlinked folders, so events arrive as
+        // root/linkdir/secret.ts for a file that really lives outside the project.
+        let (p, d, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        write(outside.path(), "secret.ts", "export function leaked() {}\n");
+        write(outside.path(), "sub/deeper.ts", "export function leaked2() {}\n");
+        let root = p.path().canonicalize().unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.join("linkdir")).unwrap();
+        let mut s = store(&d);
+        index_paths(
+            &root,
+            &mut s,
+            &[root.join("linkdir/secret.ts"), root.join("linkdir/sub"), root.join("linkdir/sub/deeper.ts")],
+        )
+        .unwrap();
+        assert!(names(&s).is_empty(), "indexed {:?}", names(&s));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn index_paths_still_indexes_real_nested_folders() {
+        let (p, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        write(p.path(), "src/deep/x.ts", "export function x() {}\n");
+        let root = p.path().canonicalize().unwrap();
+        let mut s = store(&d);
+        index_paths(&root, &mut s, &[root.join("src/deep/x.ts")]).unwrap();
+        assert_eq!(names(&s), ["src/deep/x.ts"]);
     }
 
     /// Measurement, not a unit test: `NJCODE_CORPUS=/path/to/repo cargo test corpus_index -- --ignored --nocapture`.

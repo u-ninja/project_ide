@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use notify::RecommendedWatcher;
 use notify_debouncer_mini::notify::RecursiveMode;
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEventBatch, Debouncer};
+use notify_debouncer_mini::notify::{Config as NotifyConfig, EventKindMask};
+use notify_debouncer_mini::{new_debouncer_opt, Config, DebounceEventResult, DebouncedEventBatch, Debouncer};
 
 use super::indexer::{index_paths, index_project};
 use super::language::IndexError;
@@ -26,7 +27,12 @@ pub fn watch_project(
     // Events carry canonical paths (on macOS /var is really /private/var), so watch the canonical root.
     let root = root.canonicalize()?;
     let handler_root = root.clone();
-    let mut debouncer = new_debouncer(Duration::from_millis(300), move |result: DebounceEventResult| {
+    // A recursive watch follows symlinked folders by default (inotify on Linux): a link to `/` would
+    // watch the whole disk. index_paths also drops paths through links, in case a backend ignores this.
+    let config = Config::default()
+        .with_timeout(Duration::from_millis(300))
+        .with_notify_config(NotifyConfig::default().with_event_kinds(EventKindMask::CORE).with_follow_symlinks(false));
+    let mut debouncer = new_debouncer_opt(config, move |result: DebounceEventResult| {
         let outcome = (|| -> Result<IndexStats, IndexError> {
             // a short-lived connection per batch; the writer for a full run is a different one
             let mut store = Store::connect(&db_path)?;
