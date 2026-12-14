@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use tree_sitter::{Node, Parser};
@@ -39,21 +40,25 @@ struct Scope {
     node_id: usize,
     symbol: usize,
     has_jsx: bool,
+    /// Parameter and local variable names seen in this function, used to detect shadowing.
+    locals: HashSet<String>,
 }
 
 struct Extractor<'a> {
     src: &'a [u8],
     facts: FileFacts,
     scopes: Vec<Scope>,
-    /// Names exported by `export { a }` or `export default a;`, applied once all symbols exist.
-    exported_names: Vec<String>,
+    /// `export { a }` / `export { a as b }`: (symbol name, public alias), applied once all symbols exist.
+    export_specs: Vec<(String, Option<String>)>,
+    /// `export default a;`
+    default_name: Option<String>,
 }
 
 // LEARN: the tree is walked with an explicit cursor (goto_first_child / goto_next_sibling /
 // goto_parent) instead of recursion. A recursive walk would overflow the stack on very deeply
 // nested code (minified or generated files); this uses constant stack at any depth.
 fn extract(root: Node, src: &[u8]) -> FileFacts {
-    let mut x = Extractor { src, facts: FileFacts::default(), scopes: Vec::new(), exported_names: Vec::new() };
+    let mut x = Extractor { src, facts: FileFacts::default(), scopes: Vec::new(), export_specs: Vec::new(), default_name: None };
     x.facts.has_syntax_errors = root.has_error();
     let mut cursor = root.walk();
     loop {
@@ -116,6 +121,22 @@ impl<'a> Extractor<'a> {
                 // `export default () => {}` has no name: record it as "default".
                 if node.parent().is_some_and(|p| p.kind() == "export_statement") {
                     self.push_symbol("default".into(), SymbolKind::Function, node, true, true);
+                    self.facts.default_export = Some(self.facts.symbols.len() - 1);
+                }
+                // `x => x()` (a single parameter without parentheses)
+                if let Some(p) = node.child_by_field_name("parameter") {
+                    let names = self.pattern_names(p);
+                    self.add_locals(names);
+                }
+            }
+            "formal_parameters" => {
+                let names = self.pattern_names(node);
+                self.add_locals(names);
+            }
+            "catch_clause" => {
+                if let Some(p) = node.child_by_field_name("parameter") {
+                    let names = self.pattern_names(p);
+                    self.add_locals(names);
                 }
             }
             "call_expression" => self.call_expression(node),
@@ -148,12 +169,61 @@ impl<'a> Extractor<'a> {
         }
     }
 
+    /// The symbol an `export { name }` refers to: a top-level one if there is one.
+    fn find_symbol(&self, name: &str) -> Option<usize> {
+        let top = self.facts.symbols.iter().position(|s| s.name == name && s.parent.is_none());
+        top.or_else(|| self.facts.symbols.iter().position(|s| s.name == name))
+    }
+
     fn finish(&mut self) {
-        for name in std::mem::take(&mut self.exported_names) {
-            for s in self.facts.symbols.iter_mut().filter(|s| s.name == name) {
-                s.exported = true;
+        for (name, alias) in std::mem::take(&mut self.export_specs) {
+            let Some(i) = self.find_symbol(&name) else { continue };
+            match alias.as_deref() {
+                None => self.facts.symbols[i].exported = true,
+                Some("default") => self.facts.default_export = Some(i),
+                Some(public) => self.facts.export_aliases.push((public.to_string(), i)),
             }
         }
+        if let Some(name) = self.default_name.take() {
+            if let Some(i) = self.find_symbol(&name) {
+                self.facts.symbols[i].exported = true;
+                self.facts.default_export = Some(i);
+            }
+        }
+    }
+
+    /// Every identifier bound by a parameter list or a declaration pattern (type annotations
+    /// skipped). Slightly generous (default-value expressions are included), which only makes
+    /// shadowing detection more cautious.
+    fn pattern_names(&self, node: Node) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut stack = vec![node];
+        while let Some(n) = stack.pop() {
+            match n.kind() {
+                "identifier" | "shorthand_property_identifier_pattern" => out.push(self.text(n).to_string()),
+                "type_annotation" => continue,
+                _ => {}
+            }
+            let mut c = n.walk();
+            for child in n.named_children(&mut c) {
+                stack.push(child);
+            }
+        }
+        out
+    }
+
+    fn add_locals(&mut self, names: Vec<String>) {
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.locals.extend(names);
+        }
+    }
+
+    fn is_local(&self, root: &str) -> bool {
+        self.scopes.iter().any(|s| s.locals.contains(root))
+    }
+
+    fn is_default_export(node: Node) -> bool {
+        node.parent().is_some_and(|p| p.kind() == "export_statement") && Self::has_anonymous_keyword(node.parent().unwrap(), "default")
     }
 
     fn push_symbol(&mut self, name: String, kind: SymbolKind, node: Node, exported: bool, scoped: bool) {
@@ -167,7 +237,7 @@ impl<'a> Extractor<'a> {
             parent,
         });
         if scoped {
-            self.scopes.push(Scope { node_id: node.id(), symbol: self.facts.symbols.len() - 1, has_jsx: false });
+            self.scopes.push(Scope { node_id: node.id(), symbol: self.facts.symbols.len() - 1, has_jsx: false, locals: HashSet::new() });
         }
     }
 
@@ -194,17 +264,27 @@ impl<'a> Extractor<'a> {
         };
         let exported = self.is_exported(node);
         self.push_symbol(name, kind, node, exported, scoped);
+        if Self::is_default_export(node) {
+            self.facts.default_export = Some(self.facts.symbols.len() - 1);
+        }
     }
 
     fn variable_declarator(&mut self, node: Node) {
-        let Some(name) = node.child_by_field_name("name").filter(|n| n.kind() == "identifier") else { return };
-        let name = self.text(name).to_string();
-        let exported = self.is_exported(node);
+        let Some(name_node) = node.child_by_field_name("name") else { return };
         let is_fn = node.child_by_field_name("value").is_some_and(|v| is_function_value(v.kind()));
-        if is_fn {
-            self.push_symbol(name, SymbolKind::Function, node, exported, true);
-        } else if self.scopes.is_empty() && self.is_top_level_declaration(node) {
-            self.push_symbol(name, SymbolKind::Variable, node, exported, false);
+        if name_node.kind() == "identifier" {
+            let name = self.text(name_node).to_string();
+            let exported = self.is_exported(node);
+            if is_fn {
+                self.push_symbol(name, SymbolKind::Function, node, exported, true);
+            } else if self.scopes.is_empty() && self.is_top_level_declaration(node) {
+                self.push_symbol(name, SymbolKind::Variable, node, exported, false);
+            }
+        }
+        // A local variable (or destructured names) inside a function can shadow an import.
+        if !is_fn {
+            let names = self.pattern_names(name_node);
+            self.add_locals(names);
         }
     }
 
@@ -250,7 +330,8 @@ impl<'a> Extractor<'a> {
     fn record_callee(&mut self, callee_node: Node, at: Node) {
         if let Some(callee) = self.callee_name(callee_node) {
             let caller = self.current_caller();
-            self.facts.calls.push(RawCall { callee, line: Self::line(at), caller });
+            let local = callee.split('.').next().is_some_and(|root| self.is_local(root));
+            self.facts.calls.push(RawCall { callee, line: Self::line(at), caller, local });
         }
     }
 
@@ -294,7 +375,8 @@ impl<'a> Extractor<'a> {
         // Lowercase tags are DOM elements; capitalised or dotted names are components.
         if flat.chars().next().is_some_and(|c| c.is_ascii_uppercase()) || flat.contains('.') {
             let caller = self.current_caller();
-            self.facts.calls.push(RawCall { callee: flat, line: Self::line(node), caller });
+            let local = flat.split('.').next().is_some_and(|root| self.is_local(root));
+            self.facts.calls.push(RawCall { callee: flat, line: Self::line(node), caller, local });
         }
     }
 
@@ -393,12 +475,13 @@ impl<'a> Extractor<'a> {
 
         for s in specs {
             if let Some(name) = self.field_text(s, "name") {
-                self.exported_names.push(name.to_string());
+                let alias = self.field_text(s, "alias").map(|a| a.trim_matches('"').to_string());
+                self.export_specs.push((name.to_string(), alias));
             }
         }
         // `export default someName;`
         if let Some(v) = node.child_by_field_name("value").filter(|v| v.kind() == "identifier") {
-            self.exported_names.push(self.text(v).to_string());
+            self.default_name = Some(self.text(v).to_string());
         }
     }
 }
@@ -489,7 +572,7 @@ mod tests {
         assert_eq!((d.kind, d.exported), (SymbolKind::Function, true));
         assert_eq!(g.calls[0].caller, Some(idx(&g, "default")));
         let h = ts("function a() {}\nexport { a as b };\n");
-        assert!(sym(&h, "a").exported);
+        assert!(!sym(&h, "a").exported, "an aliased export is public under its alias, not its own name");
     }
 
     #[test]
@@ -616,6 +699,48 @@ mod tests {
         for no in ["a.rs", "a.json", "Makefile", "a", "a.tsx.bak"] {
             assert!(language_for_path(Path::new(no)).is_none(), "{no}");
         }
+    }
+
+
+    #[test]
+    fn default_export_records_which_symbol() {
+        let f = ts("export default function Foo() {}\n");
+        assert_eq!(f.default_export, Some(idx(&f, "Foo")));
+        let g = ts("function A() {}\nexport default A;\n");
+        assert_eq!(g.default_export, Some(idx(&g, "A")));
+        let h = ts("export default () => {};\n");
+        assert_eq!(h.default_export, Some(idx(&h, "default")));
+        let i = ts("export default class Widget {}\n");
+        assert_eq!(i.default_export, Some(idx(&i, "Widget")));
+        assert_eq!(ts("const x = 1;\n").default_export, None);
+    }
+
+    #[test]
+    fn export_alias_is_recorded_with_its_public_name() {
+        let f = ts("function a() {}\nfunction c() {}\nexport { a as b, c as default };\n");
+        assert_eq!(f.export_aliases, [("b".to_string(), idx(&f, "a"))]);
+        assert_eq!(f.default_export, Some(idx(&f, "c")));
+    }
+
+    #[test]
+    fn calls_on_parameters_and_locals_are_marked_local() {
+        let f = ts("function f(cb, { onDone }) {\n  const run = make();\n  cb();\n  onDone();\n  run();\n  other();\n}\nfunction g() { f(); }\n");
+        let local = |name: &str| f.calls.iter().find(|c| c.callee == name).unwrap().local;
+        assert!(local("cb") && local("onDone") && local("run"));
+        assert!(!local("make") && !local("other") && !local("f"));
+    }
+
+    #[test]
+    fn arrow_callback_parameters_shadow_too() {
+        let f = ts("function f(items) { items.map((x) => x()); items.forEach(y => y()); }\n");
+        assert!(f.calls.iter().find(|c| c.callee == "x").unwrap().local);
+        assert!(f.calls.iter().find(|c| c.callee == "y").unwrap().local);
+    }
+
+    #[test]
+    fn jsx_on_a_local_component_is_marked_local() {
+        let f = tsx("function App({ Comp }) { return <Comp />; }\n");
+        assert!(f.calls.iter().find(|c| c.callee == "Comp").unwrap().local);
     }
 
     /// Measurement, not a unit test: `NJCODE_CORPUS=/path/to/repo cargo test corpus_parse -- --ignored --nocapture`.

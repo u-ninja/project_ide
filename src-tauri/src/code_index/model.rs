@@ -69,6 +69,9 @@ pub struct RawCall {
     pub line: u32,
     /// Index of the function/method/component the call is inside; `None` at module level.
     pub caller: Option<usize>,
+    /// The callee's first name is a parameter or local variable of an enclosing function, so it
+    /// cannot be the import or declaration of the same name (shadowing).
+    pub local: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -78,4 +81,9 @@ pub struct FileFacts {
     pub calls: Vec<RawCall>,
     /// The file did not parse cleanly; the facts hold whatever could be read.
     pub has_syntax_errors: bool,
+    /// Which symbol is the file's default export (`export default function Foo`, `export default
+    /// Foo;`, `export { Foo as default }`).
+    pub default_export: Option<usize>,
+    /// `export { a as b }`: the public name `b` and the index of the symbol `a`.
+    pub export_aliases: Vec<(String, usize)>,
 }
