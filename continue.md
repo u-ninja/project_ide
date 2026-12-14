@@ -4,16 +4,16 @@ State of NJCode at the end of Phase 2 (2026-12-14). Read this first when resumin
 
 ## Where things are
 
-- Branch `phase2-code-intelligence`, pushed to `origin` (head `8982a2f`). **Not merged to `main`.**
+- Phase 2 is merged into local `main` (final review fixes in `5a6af49`). **`main` is not pushed yet**; `origin/phase2-code-intelligence` still exists (stale, head `8982a2f`).
 - Phase 2 epic (Teeme PIDE-3) is **In review**. Tasks #25 (index), #27 (search), #59 (Used by) are Done.
-- Tests: `cargo test --manifest-path src-tauri/Cargo.toml` (151 pass, 4 ignored measurements), `pnpm test` (199), `pnpm build`, `pnpm format:check`.
+- Tests: `cargo test --manifest-path src-tauri/Cargo.toml` (161 pass, 4 ignored measurements), `pnpm test` (200), `pnpm build`, `pnpm format:check`. Rust was installed with rustup on 2026-12-14 (`. ~/.cargo/env` if cargo is not on PATH).
 - Plan, design and ledger: `docs/superpowers/plans/2026-12-14-phase2-code-intelligence.md`, `docs/superpowers/specs/2026-12-14-phase2-code-intelligence-design.md`, `.superpowers/sdd/2026-12-14-phase2-code-intelligence/progress.md` (rulings and measured numbers).
 - Code index docs: `docs/architecture/CODE_INDEX.md`.
 
 ## Next steps, in order
 
-1. **Final whole-branch review** with `sage` (read-only, opus). Give it the plan's Review Focus. Fix Critical/Important findings test-first, ledger the minors. (Ask before starting any agent, per `CLAUDE.md`.)
-2. **Merge** `phase2-code-intelligence` into `main` locally if the review is clean, delete the branch, then ask before pushing `main`.
+1. ~~Final whole-branch review~~ done: 6 Important findings fixed test-first, minors in the ledger.
+2. **Push `main`** and delete `origin/phase2-code-intelligence` (ask first).
 3. **Your hand checks** (the agent does not drive your windows):
    - Open a real project (e.g. Teeme), wait for the index, select a function's declaration line, press Explain, and check "Used by".
    - Compare three functions with VS Code "Find All References" (so far only compared with `grep`: 40/40, 39/39, 30/30).
