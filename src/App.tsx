@@ -1,51 +1,42 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { useEffect } from 'react'
+import { AppShell } from './components/layout/AppShell'
+import { AssistantPanel } from './features/assistant/AssistantPanel'
+import { EditorArea } from './features/editor/EditorArea'
+import { useCloseGuard } from './features/editor/useCloseGuard'
+import { useEditor } from './features/editor/editorStore'
+import { Explorer } from './features/explorer/Explorer'
+import { SearchPanel } from './features/search/SearchPanel'
+import { useSidebar } from './stores/sidebar'
+import { UpdateDialog } from './features/updater/UpdateDialog'
+import { useUpdater } from './features/updater/useUpdater'
 
 function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+	useCloseGuard()
+	const view = useSidebar((s) => s.view)
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+	// Look for an update once at launch. Silent unless one is found. Skipped in `tauri dev`,
+	// where there is no signed build to compare against.
+	useEffect(() => {
+		if (import.meta.env.PROD) void useUpdater.getState().check()
+	}, [])
 
-  return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
-  );
+	return (
+		<>
+			<AppShell
+				sidebarLabel={view === 'search' ? 'Search' : 'Explorer'}
+				explorer={
+					view === 'search' ? (
+						<SearchPanel />
+					) : (
+						<Explorer onOpenFile={(rel) => void useEditor.getState().openFile(rel)} />
+					)
+				}
+				editor={<EditorArea />}
+				assistant={<AssistantPanel />}
+			/>
+			<UpdateDialog />
+		</>
+	)
 }
 
-export default App;
+export default App

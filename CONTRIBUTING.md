@@ -1,4 +1,4 @@
-# Contributing to Ninja Code
+# Contributing to NJCode
 
 Thanks for helping. The project is at an early stage, so please open an issue
 to discuss larger changes before starting work.
