@@ -1,0 +1,37 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { DirEntry, FileContent, FsError, ProjectInfo } from "../types/fs";
+
+// The only place the frontend talks to Rust. Paths are always relative to the open project;
+// Rust enforces the boundary, so nothing here can reach outside it.
+export const api = {
+  openProject: (path: string) => invoke<ProjectInfo>("open_project", { path }),
+  listDir: (rel: string) => invoke<DirEntry[]>("list_dir", { rel }),
+  readFile: (rel: string) => invoke<FileContent>("read_file", { rel }),
+  // expectedMtimeMs = the mtime seen when the file was read; null = new file or confirmed overwrite.
+  writeFile: (rel: string, text: string, expectedMtimeMs: number | null) =>
+    invoke<number>("write_file", { rel, text, expectedMtimeMs }),
+};
+
+export function isFsError(e: unknown): e is FsError {
+  return typeof e === "object" && e !== null && typeof (e as { kind?: unknown }).kind === "string";
+}
+
+export function fsErrorMessage(e: unknown): string {
+  if (!isFsError(e)) return e instanceof Error ? e.message : "Something went wrong";
+  switch (e.kind) {
+    case "noProject":
+      return "No folder is open";
+    case "outsideProject":
+      return "That path is outside the project";
+    case "notFound":
+      return "File not found";
+    case "notText":
+      return "This file is not text, so it can't be opened here";
+    case "tooLarge":
+      return `This file is too large to open (${(e.detail.bytes / 1024 / 1024).toFixed(1)} MB)`;
+    case "stale":
+      return "The file changed on disk";
+    case "io":
+      return e.detail;
+  }
+}
