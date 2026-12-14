@@ -1,5 +1,7 @@
 import type { KeyboardEvent } from "react";
+import { useSelection } from "../../stores/selection";
 import { ConflictBar } from "./ConflictBar";
+import { SelectionToolbar } from "./SelectionToolbar";
 import { useEditor, isDirty } from "./editorStore";
 import { languageForPath } from "./language";
 import { MonacoEditor } from "./MonacoEditor";
@@ -22,6 +24,12 @@ function Breadcrumb({ path }: { path: string }) {
 export function EditorArea() {
   const { tabs, activePath, setActive, setContent, save, closeTab, resolveConflict } = useEditor();
   const active = tabs.find((t) => t.path === activePath);
+  const setSelection = useSelection((s) => s.set);
+  const setMode = useSelection((s) => s.setMode);
+  const target = useSelection((s) => s.target);
+  // Mark the pinned selection's lines, but only while its file is the one on screen.
+  const highlight =
+    active && target && target.path === active.path ? { startLine: target.startLine, endLine: target.endLine } : null;
 
   if (!active) {
     return (
@@ -62,7 +70,7 @@ export function EditorArea() {
       ) : active.error && active.status === "ok" ? (
         <ConflictBar message={active.error} />
       ) : null}
-      <div className="min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1">
         {active.status === "error" ? (
           <p role="alert" className="m-0 p-6 text-ui-lg text-muted">
             {active.error}
@@ -74,8 +82,12 @@ export function EditorArea() {
             value={active.text}
             onChange={(text) => setContent(active.path, text)}
             onSave={() => void save(active.path)}
+            onSelectionChange={setSelection}
+            onAction={setMode}
+            highlight={highlight}
           />
         )}
+        <SelectionToolbar />
       </div>
     </div>
   );
