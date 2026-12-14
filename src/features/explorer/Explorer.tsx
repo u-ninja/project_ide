@@ -1,5 +1,10 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
+import { Chevron, FileIcon } from "./FileIcon";
+import { fileKind } from "./fileKind";
 import { useExplorer, visibleRows, type Row } from "./explorerStore";
+
+// Pixels each nesting level moves right; guides line up under the parent's chevron.
+const INDENT = 14;
 
 interface Props {
   onOpenFile?: (rel: string) => void;
@@ -113,6 +118,7 @@ export function Explorer({ onOpenFile }: Props) {
         {rows.map((row) => {
           const { entry, depth } = row;
           const isFocused = entry.relPath === focused;
+          const isOpen = entry.isDir && expanded.has(entry.relPath);
           return (
             <div
               key={entry.relPath}
@@ -122,15 +128,24 @@ export function Explorer({ onOpenFile }: Props) {
               aria-selected={isFocused}
               aria-expanded={entry.isDir ? expanded.has(entry.relPath) : undefined}
               onClick={() => activate(row)}
-              style={{ paddingLeft: depth * 14 + 6 }}
+              style={{ paddingLeft: depth * INDENT + 6 }}
               className={
-                "flex h-6 cursor-pointer items-center gap-1.5 rounded-[4px] " +
+                "relative flex h-6 cursor-pointer select-none items-center gap-1.5 rounded-[4px] " +
                 (isFocused ? "bg-raised text-strong" : "text-text hover:bg-hover")
               }
             >
-              <span aria-hidden="true" className="w-3 flex-none text-muted">
-                {entry.isDir ? (expanded.has(entry.relPath) ? "▾" : "▸") : ""}
-              </span>
+              {/* One faint vertical line per ancestor level, under that level's chevron. */}
+              {Array.from({ length: depth }, (_, level) => (
+                <span
+                  key={level}
+                  data-testid="indent-guide"
+                  aria-hidden="true"
+                  style={{ left: level * INDENT + 12 }}
+                  className="absolute bottom-0 top-0 w-px bg-line"
+                />
+              ))}
+              {entry.isDir ? <Chevron open={isOpen} /> : <span aria-hidden="true" className="w-3 flex-none" />}
+              <FileIcon kind={fileKind(entry.name, entry.isDir)} open={isOpen} />
               <span className="truncate">{entry.name}</span>
             </div>
           );

@@ -23,6 +23,8 @@
   --color-remove: #e5646e;
   --color-warn: #e6c78a;
   --color-success: #9ccf9c;
+  --color-teal: #7fc4d4;
+  --color-rust: #d9a07a;
 
   /* Type */
   --font-sans: "Inter Variable", system-ui, sans-serif;

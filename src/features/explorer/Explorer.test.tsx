@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -63,6 +63,25 @@ describe("Explorer", () => {
     expect(onOpenFile).toHaveBeenCalledWith("README.md");
     await userEvent.click(screen.getByRole("treeitem", { name: "src" }));
     expect(await screen.findByRole("treeitem", { name: "main.ts" })).toBeInTheDocument();
+  });
+
+  it("draws one indent guide per nesting level and none at the top level", async () => {
+    fakeBackend(TREE);
+    render(<Explorer />);
+    await userEvent.click(screen.getByRole("button", { name: "Open Folder" }));
+    await userEvent.click(await screen.findByRole("treeitem", { name: "src" }));
+    const nested = await screen.findByRole("treeitem", { name: "main.ts" });
+    expect(within(nested).getAllByTestId("indent-guide")).toHaveLength(1);
+    expect(within(screen.getByRole("treeitem", { name: "README.md" })).queryAllByTestId("indent-guide")).toHaveLength(0);
+  });
+
+  it("marks icons and guides decorative so item names stay clean", async () => {
+    fakeBackend(TREE);
+    render(<Explorer />);
+    await userEvent.click(screen.getByRole("button", { name: "Open Folder" }));
+    const row = await screen.findByRole("treeitem", { name: "README.md" });
+    expect(within(row).getByTestId("file-icon")).toHaveAttribute("aria-hidden", "true");
+    expect(row).toHaveAccessibleName("README.md");
   });
 
   it("shows the error message when listing fails", async () => {
