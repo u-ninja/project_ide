@@ -1,7 +1,9 @@
 import { AppShell } from "./components/layout/AppShell";
+import { EditorArea } from "./features/editor/EditorArea";
+import { useEditor } from "./features/editor/editorStore";
 import { Explorer } from "./features/explorer/Explorer";
 
-// Placeholder slots: the editor (Task 6) and assistant (Task 7) replace these.
+// Placeholder slot: the assistant (Task 7) replaces this.
 function Empty({ title, hint }: { title: string; hint: string }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center">
@@ -14,8 +16,8 @@ function Empty({ title, hint }: { title: string; hint: string }) {
 function App() {
   return (
     <AppShell
-      explorer={<Explorer />}
-      editor={<Empty title="No file open" hint="Files you open appear here as tabs." />}
+      explorer={<Explorer onOpenFile={(rel) => void useEditor.getState().openFile(rel)} />}
+      editor={<EditorArea />}
       assistant={<Empty title="AI assistant" hint="Select code to explain or edit it." />}
     />
   );

@@ -141,7 +141,7 @@ export function Explorer({ onOpenFile }: Props) {
                   data-testid="indent-guide"
                   aria-hidden="true"
                   style={{ left: level * INDENT + 12 }}
-                  className="absolute bottom-0 top-0 w-px bg-line"
+                  className="absolute bottom-0 top-0 w-px bg-line-strong"
                 />
               ))}
               {entry.isDir ? <Chevron open={isOpen} /> : <span aria-hidden="true" className="w-3 flex-none" />}
