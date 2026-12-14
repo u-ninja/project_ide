@@ -13,6 +13,18 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // LEARN: the process plugin gives the frontend `relaunch()`, used after an update installs.
+        .plugin(tauri_plugin_process::init())
+        // LEARN: `setup` runs once at startup with the app handle. A closure `|app| { .. }` is an
+        // arrow function; `?` returns early on error; `Ok(())` is "success, no value" (void).
+        .setup(|app| {
+            // LEARN: `#[cfg(desktop)]` compiles the next statement only for desktop targets
+            // (like a build-time `if`). The updater does not exist on mobile.
+            #[cfg(desktop)]
+            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            let _ = app; // silences "unused" on non-desktop builds
+            Ok(())
+        })
         // LEARN: `manage` stores one shared value; commands ask for it with `State<'_, T>`.
         .manage(fs::state::ProjectState::default())
         // LEARN: allow-list of commands the frontend may call (`invoke("read_file", ..)`).

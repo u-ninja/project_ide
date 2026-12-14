@@ -1,16 +1,28 @@
+import { useEffect } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { AssistantPanel } from "./features/assistant/AssistantPanel";
 import { EditorArea } from "./features/editor/EditorArea";
 import { useEditor } from "./features/editor/editorStore";
 import { Explorer } from "./features/explorer/Explorer";
+import { UpdateDialog } from "./features/updater/UpdateDialog";
+import { useUpdater } from "./features/updater/useUpdater";
 
 function App() {
+  // Look for an update once at launch. Silent unless one is found. Skipped in `tauri dev`,
+  // where there is no signed build to compare against.
+  useEffect(() => {
+    if (import.meta.env.PROD) void useUpdater.getState().check();
+  }, []);
+
   return (
-    <AppShell
-      explorer={<Explorer onOpenFile={(rel) => void useEditor.getState().openFile(rel)} />}
-      editor={<EditorArea />}
-      assistant={<AssistantPanel />}
-    />
+    <>
+      <AppShell
+        explorer={<Explorer onOpenFile={(rel) => void useEditor.getState().openFile(rel)} />}
+        editor={<EditorArea />}
+        assistant={<AssistantPanel />}
+      />
+      <UpdateDialog />
+    </>
   );
 }
 
