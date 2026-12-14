@@ -1,5 +1,9 @@
 // LEARN: lib.rs is the crate's entry module (like index.ts); main.rs just calls run().
 
+// LEARN: `mod` declares a child module (a file or folder next to this one). `pub` makes it
+// visible outside the crate, which also stops "unused code" warnings for not-yet-called items.
+pub mod fs;
+
 // LEARN: #[...] is an attribute, like a decorator. This one is a compile-time macro
 // that wraps greet so React can call invoke("greet", { name }).
 #[tauri::command]
