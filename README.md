@@ -15,8 +15,8 @@ reversible.
   assistant panels. Panel sizes persist.
 - Open any folder, browse it lazily (file-type icons, indent guides, keyboard navigation).
 - Monaco editor with tabs, syntax highlighting, breadcrumb, Cmd/Ctrl+S.
-- Safe saving: if a file changed on disk since you opened it, nothing is overwritten; you choose
-  to reload or overwrite. Deleted files are never silently recreated.
+- Safe saving: if a file changed on disk since you opened it, nothing is overwritten; you can compare
+  the disk version with your edits side by side, then reload or overwrite. Deleted files are never silently recreated.
 - Select code to get an Explain / Edit / Ask toolbar; Explain shows the selected code, file and
   lines in the assistant panel, with the lines highlighted in the editor.
 - Signed auto-update with a "What's new" dialog (needs the maintainer's signing key before it can

@@ -1,11 +1,22 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDisk } from "../../test/fakeDisk";
 import { EditorArea } from "./EditorArea";
 import { initialEditorState, useEditor } from "./editorStore";
+import { disposeModel } from "./models";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("./models", () => ({ disposeModel: vi.fn() }));
+// The diff view is Monaco too; a stand-in shows both sides as text.
+vi.mock("./DiffViewer", () => ({
+  DiffViewer: (p: { original: string; modified: string }) => (
+    <div data-testid="diff">
+      <pre aria-label="on disk">{p.original}</pre>
+      <pre aria-label="your edits">{p.modified}</pre>
+    </div>
+  ),
+}));
 // Monaco needs a real browser; the area is tested against a plain textarea stand-in.
 vi.mock("./MonacoEditor", () => ({
   MonacoEditor: (p: { path: string; value: string; onChange: (t: string) => void }) => (
@@ -84,6 +95,76 @@ describe("EditorArea", () => {
     await userEvent.click(within(bar).getByRole("button", { name: "Reload from disk" }));
     expect(ed().tabs[0]).toMatchObject({ text: "theirs", status: "ok" });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("Compare shows the disk version beside the user's edits, read-only, with the way out intact", async () => {
+    const d = fakeDisk({ "a.ts": "old" });
+    await ed().openFile("a.ts");
+    ed().setContent("a.ts", "mine");
+    d.externalEdit("a.ts", "theirs");
+    await ed().save("a.ts");
+    render(<EditorArea />);
+    await userEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Compare" }));
+    expect(await screen.findByTestId("diff")).toBeInTheDocument();
+    expect(screen.getByLabelText("on disk")).toHaveTextContent("theirs");
+    expect(screen.getByLabelText("your edits")).toHaveTextContent("mine");
+    expect(screen.queryByLabelText("editor a.ts")).toBeNull();
+    // nothing was decided by looking
+    expect(d.disk.get("a.ts")?.text).toBe("theirs");
+    expect(ed().tabs[0]).toMatchObject({ text: "mine", status: "stale" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Back to editing" }));
+    expect(screen.getByLabelText("editor a.ts")).toBeInTheDocument();
+    expect(screen.queryByTestId("diff")).toBeNull();
+  });
+
+  it("Overwrite from the compare view writes the user's text and returns to the editor", async () => {
+    const d = fakeDisk({ "a.ts": "old" });
+    await ed().openFile("a.ts");
+    ed().setContent("a.ts", "mine");
+    d.externalEdit("a.ts", "theirs");
+    await ed().save("a.ts");
+    render(<EditorArea />);
+    await userEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Overwrite" }));
+    expect(d.disk.get("a.ts")?.text).toBe("mine");
+    expect(screen.queryByTestId("diff")).toBeNull();
+    expect(screen.getByLabelText("editor a.ts")).toBeInTheDocument();
+  });
+
+  it("Compare on a deleted file says the file is gone", async () => {
+    const d = fakeDisk({ "a.ts": "old" });
+    await ed().openFile("a.ts");
+    ed().setContent("a.ts", "mine");
+    d.externalDelete("a.ts");
+    await ed().save("a.ts");
+    render(<EditorArea />);
+    await userEvent.click(screen.getByRole("button", { name: "Compare" }));
+    expect(await screen.findByText(/deleted on disk/i, { selector: "[data-testid=compare-note]" })).toBeInTheDocument();
+    expect(screen.getByLabelText("your edits")).toHaveTextContent("mine");
+  });
+
+  it("closing a tab disposes its Monaco model so discarded edits cannot come back", async () => {
+    fakeDisk({ "a.ts": "a", "b.ts": "b" });
+    await ed().openFile("a.ts");
+    await ed().openFile("b.ts");
+    render(<EditorArea />);
+    expect(disposeModel).not.toHaveBeenCalled();
+    act(() => {
+      ed().closeTab("b.ts");
+    });
+    expect(disposeModel).toHaveBeenCalledWith("b.ts");
+    expect(disposeModel).not.toHaveBeenCalledWith("a.ts");
+  });
+
+  it("closeAll (opening another project) disposes every model", async () => {
+    fakeDisk({ "a.ts": "a", "b.ts": "b" });
+    await ed().openFile("a.ts");
+    await ed().openFile("b.ts");
+    render(<EditorArea />);
+    act(() => ed().closeAll());
+    expect(disposeModel).toHaveBeenCalledWith("a.ts");
+    expect(disposeModel).toHaveBeenCalledWith("b.ts");
   });
 
   it("shows the reason instead of an editor for a file that cannot be opened", async () => {

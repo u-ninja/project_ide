@@ -121,6 +121,100 @@ describe("editor store: conflicts", () => {
   });
 });
 
+describe("editor store: compare", () => {
+  async function conflicted() {
+    const d = fakeDisk({ "a.ts": "old" });
+    await ed().openFile("a.ts");
+    ed().setContent("a.ts", "mine");
+    d.externalEdit("a.ts", "theirs");
+    await ed().save("a.ts"); // refused: stale
+    return d;
+  }
+
+  it("openCompare loads what is on disk next to the buffer without changing either", async () => {
+    const d = await conflicted();
+    await ed().openCompare("a.ts");
+    expect(tab("a.ts")).toMatchObject({
+      text: "mine",
+      status: "stale",
+      compare: { diskText: "theirs", deleted: false },
+    });
+    expect(d.disk.get("a.ts")?.text).toBe("theirs");
+  });
+
+  it("openCompare for a deleted file shows an empty disk side marked deleted", async () => {
+    const d = await conflicted();
+    d.externalDelete("a.ts");
+    await ed().openCompare("a.ts");
+    expect(tab("a.ts").compare).toEqual({ diskText: "", deleted: true });
+  });
+
+  it("closeCompare goes back to editing and keeps the conflict", async () => {
+    await conflicted();
+    await ed().openCompare("a.ts");
+    ed().closeCompare("a.ts");
+    expect(tab("a.ts").compare).toBeUndefined();
+    expect(tab("a.ts").status).toBe("stale");
+  });
+
+  it("reload and overwrite both leave compare mode", async () => {
+    await conflicted();
+    await ed().openCompare("a.ts");
+    await ed().resolveConflict("a.ts", "overwrite");
+    expect(tab("a.ts")).toMatchObject({ status: "ok" });
+    expect(tab("a.ts").compare).toBeUndefined();
+
+    ed().setContent("a.ts", "again");
+    const d2 = fakeDisk({ "a.ts": "x" });
+    d2.externalEdit("a.ts", "y");
+    await ed().save("a.ts");
+    await ed().openCompare("a.ts");
+    await ed().resolveConflict("a.ts", "reload");
+    expect(tab("a.ts").compare).toBeUndefined();
+  });
+});
+
+describe("editor store: overlapping saves", () => {
+  it("serializes saves of one file so the second sends the new mtime (no false conflict)", async () => {
+    const d = fakeDisk({ "a.ts": "old" });
+    await ed().openFile("a.ts");
+    ed().setContent("a.ts", "one");
+    const first = ed().save("a.ts"); // not awaited: still in flight
+    ed().setContent("a.ts", "two");
+    const second = ed().save("a.ts");
+    await Promise.all([first, second]);
+    expect(tab("a.ts").status).toBe("ok");
+    expect(d.disk.get("a.ts")?.text).toBe("two");
+    const sent = d.calls.filter((c) => c.cmd === "write_file").map((c) => c.args.expectedMtimeMs);
+    expect(sent).toEqual([1000, 1001]);
+    expect(isDirty(tab("a.ts"))).toBe(false);
+  });
+
+  it("an older snapshot never lands after a newer one", async () => {
+    const d = fakeDisk({ "a.ts": "old" });
+    await ed().openFile("a.ts");
+    ed().setContent("a.ts", "one");
+    const p1 = ed().save("a.ts");
+    ed().setContent("a.ts", "two");
+    const p2 = ed().save("a.ts");
+    ed().setContent("a.ts", "three");
+    const p3 = ed().save("a.ts");
+    await Promise.all([p1, p2, p3]);
+    expect(d.disk.get("a.ts")?.text).toBe("three");
+  });
+});
+
+describe("editor store: close all", () => {
+  it("closeAll drops every tab, even unsaved ones, and clears the active file", async () => {
+    fakeDisk({ "a.ts": "a", "b.ts": "b" });
+    await ed().openFile("a.ts");
+    await ed().openFile("b.ts");
+    ed().setContent("b.ts", "edited");
+    ed().closeAll();
+    expect(ed()).toMatchObject({ tabs: [], activePath: null });
+  });
+});
+
 describe("editor store: closing", () => {
   it("closing a dirty tab does nothing until discard is confirmed", async () => {
     fakeDisk({ "a.ts": "old" });

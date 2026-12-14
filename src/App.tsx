@@ -2,12 +2,15 @@ import { useEffect } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { AssistantPanel } from "./features/assistant/AssistantPanel";
 import { EditorArea } from "./features/editor/EditorArea";
+import { useCloseGuard } from "./features/editor/useCloseGuard";
 import { useEditor } from "./features/editor/editorStore";
 import { Explorer } from "./features/explorer/Explorer";
 import { UpdateDialog } from "./features/updater/UpdateDialog";
 import { useUpdater } from "./features/updater/useUpdater";
 
 function App() {
+  useCloseGuard();
+
   // Look for an update once at launch. Silent unless one is found. Skipped in `tauri dev`,
   // where there is no signed build to compare against.
   useEffect(() => {

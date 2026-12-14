@@ -117,11 +117,26 @@ pub fn write_file_in(root: &Path, rel: &str, text: &str, expected_mtime_ms: Opti
 
 // ---- Tauri commands: thin wrappers that fetch the root from state ----
 
+// LEARN: Rust shows the native folder dialog itself and takes NO path from the webview. If this
+// command accepted a path, any script running in the UI could call it with "/" and then read
+// the whole disk through `read_file`. `AppHandle` is the handle to the running app (like a
+// global `app` object); `DialogExt` adds `.dialog()` to it. `blocking_pick_folder` waits for the
+// user, which is fine here because async commands run off the UI thread.
+// `Ok(None)` (like `null`) means the user cancelled.
 #[tauri::command]
-pub async fn open_project(path: String, state: State<'_, ProjectState>) -> Result<ProjectInfo, FsError> {
-    let info = project_info(Path::new(&path))?;
+pub async fn open_project(
+    app: tauri::AppHandle,
+    state: State<'_, ProjectState>,
+) -> Result<Option<ProjectInfo>, FsError> {
+    use tauri_plugin_dialog::DialogExt;
+    // LEARN: `let Some(x) = expr else { return ... };` unwraps an Option or exits early.
+    let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| FsError::Io(e.to_string()))?;
+    let info = project_info(&path)?;
     state.set(Path::new(&info.root).to_path_buf())?;
-    Ok(info)
+    Ok(Some(info))
 }
 
 #[tauri::command]

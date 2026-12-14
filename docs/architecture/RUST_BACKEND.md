@@ -15,7 +15,7 @@
 
 | Command | Behaviour |
 | --- | --- |
-| `open_project(path)` | Canonicalizes the folder, stores it as the project root, returns `{ name, root }` |
+| `open_project()` | Shows the native folder dialog (Rust side, no path accepted from the UI), canonicalizes the choice, stores it as the project root, returns `{ name, root }`, or `null` if cancelled |
 | `list_dir(rel)` | Folders first, then files, case-insensitive; skips `.git` and `node_modules` |
 | `read_file(rel)` | Returns `{ text, mtimeMs }`; `NotText` for non-UTF-8, `TooLarge` over 5 MB |
 | `write_file(rel, text, expectedMtimeMs?)` | Writes and returns the new mtime. If `expectedMtimeMs` is given and the file's mtime differs: `Stale`. Given but the file is gone: `NotFound` (not recreated). `None` means a new file or a confirmed overwrite |
@@ -27,9 +27,10 @@
 
 ## Plugins and capabilities
 
-Registered in `lib.rs`: opener (from the scaffold, unused), dialog (Open Folder), process
-(relaunch after an update), updater (desktop only). Capabilities in `capabilities/default.json`:
-`core:default`, `opener:default`, `dialog:default`, `updater:default`, `process:allow-restart`.
+Registered in `lib.rs`: opener (from the scaffold, unused), dialog (used from Rust for Open Folder; the UI has no
+dialog permission), process (relaunch after an update), updater (desktop only). Capabilities in
+`capabilities/default.json`: `core:default`, `opener:default`, `updater:default`, `process:allow-restart`,
+`core:window:allow-destroy` (lets the window close after the unsaved-changes guard allows it).
 
 ## Known limits
 

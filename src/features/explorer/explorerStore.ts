@@ -1,7 +1,7 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { create } from "zustand";
 import { api, fsErrorMessage } from "../../lib/api";
 import type { DirEntry, ProjectInfo } from "../../types/fs";
+import { isDirty, useEditor } from "../editor/editorStore";
 
 interface ExplorerData {
   project: ProjectInfo | null;
@@ -27,10 +27,19 @@ export const useExplorer = create<ExplorerState>((set, get) => ({
   ...initialExplorerState,
 
   openFolder: async () => {
+    // Tabs are keyed by path relative to the project, so the old project's tabs must not
+    // survive into the new one (saving a same-named README would offer to overwrite the new
+    // project's file with the old text). Ask before throwing away unsaved edits.
+    const unsaved = useEditor.getState().tabs.filter(isDirty).length;
+    if (unsaved > 0 && !window.confirm(`Opening another folder will discard unsaved changes in ${unsaved} file(s). Continue?`)) {
+      return;
+    }
     try {
-      const picked = await open({ directory: true, multiple: false });
-      if (typeof picked !== "string") return; // dialog cancelled
-      const project = await api.openProject(picked);
+      // Rust shows the native folder dialog and sets the project root itself: the UI cannot
+      // point the backend at an arbitrary path. null = the user cancelled.
+      const project = await api.openProject();
+      if (!project) return;
+      useEditor.getState().closeAll();
       const root = await api.listDir("");
       set({ project, children: { "": root }, expanded: new Set(), error: null });
     } catch (e) {

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { open } from "@tauri-apps/plugin-dialog";
+import { initialEditorState, useEditor, type Tab } from "../editor/editorStore";
+import { initialSelectionState, useSelection } from "../../stores/selection";
 import { dir, fakeBackend, file } from "../../test/fakeBackend";
 import { initialExplorerState, useExplorer } from "./explorerStore";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 const TREE = {
   "": [dir("src"), file("README.md")],
@@ -12,10 +12,19 @@ const TREE = {
   "src/lib": [file("x.ts", "src/lib/x.ts")],
 };
 
+const tab = (path: string, dirty = false): Tab => ({
+  path,
+  text: dirty ? "edited" : "same",
+  savedText: "same",
+  mtimeMs: 1000,
+  status: "ok",
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   useExplorer.setState({ ...initialExplorerState });
-  vi.mocked(open).mockResolvedValue("/work/proj");
+  useEditor.setState({ ...initialEditorState });
+  useSelection.setState({ ...initialSelectionState });
 });
 
 describe("explorer store", () => {
@@ -27,12 +36,19 @@ describe("explorer store", () => {
     expect(s.children[""].map((e) => e.name)).toEqual(["src", "README.md"]);
   });
 
-  it("openFolder does nothing when the dialog is cancelled", async () => {
+  it("the UI never chooses the project root: open_project takes no path", async () => {
     const calls = fakeBackend(TREE);
-    vi.mocked(open).mockResolvedValue(null);
     await useExplorer.getState().openFolder();
-    expect(calls).toHaveLength(0);
+    expect(calls.find((c) => c.cmd === "open_project")?.args).toEqual({});
+  });
+
+  it("openFolder does nothing when the dialog is cancelled", async () => {
+    const calls = fakeBackend(TREE, "proj", { cancel: true });
+    useEditor.setState({ tabs: [tab("a.ts")], activePath: "a.ts" });
+    await useExplorer.getState().openFolder();
+    expect(calls.map((c) => c.cmd)).toEqual(["open_project"]);
     expect(useExplorer.getState().project).toBeNull();
+    expect(useEditor.getState().tabs).toHaveLength(1); // tabs untouched
   });
 
   it("toggle loads children once and caches", async () => {
@@ -63,5 +79,40 @@ describe("explorer store", () => {
     const s = useExplorer.getState();
     expect(s.error).toMatch(/not found/i);
     expect(s.expanded.has("gone")).toBe(false);
+  });
+});
+
+describe("explorer store: switching folders", () => {
+  it("closes the previous project's tabs and selection when another folder opens", async () => {
+    fakeBackend(TREE);
+    useEditor.setState({ tabs: [tab("README.md"), tab("a.ts")], activePath: "README.md" });
+    useSelection.getState().set({ path: "README.md", startLine: 1, endLine: 1, text: "x", anchor: { top: 0, left: 0, height: 20 } });
+    const confirm = vi.spyOn(window, "confirm");
+    await useExplorer.getState().openFolder();
+    expect(useEditor.getState()).toMatchObject({ tabs: [], activePath: null });
+    expect(useSelection.getState()).toMatchObject({ current: null, target: null });
+    expect(confirm).not.toHaveBeenCalled(); // nothing unsaved: no prompt
+    confirm.mockRestore();
+  });
+
+  it("asks before discarding unsaved edits and keeps everything if declined", async () => {
+    const calls = fakeBackend(TREE);
+    useEditor.setState({ tabs: [tab("README.md", true)], activePath: "README.md" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await useExplorer.getState().openFolder();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(0); // the folder dialog was never shown
+    expect(useEditor.getState().tabs).toHaveLength(1);
+    confirm.mockRestore();
+  });
+
+  it("discards unsaved edits when the user agrees", async () => {
+    fakeBackend(TREE);
+    useEditor.setState({ tabs: [tab("README.md", true)], activePath: "README.md" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await useExplorer.getState().openFolder();
+    expect(useEditor.getState().tabs).toHaveLength(0);
+    expect(useExplorer.getState().project?.name).toBe("proj");
+    confirm.mockRestore();
   });
 });

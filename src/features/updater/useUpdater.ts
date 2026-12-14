@@ -1,6 +1,7 @@
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { create } from "zustand";
+import { isDirty, useEditor } from "../editor/editorStore";
 
 export interface UpdateInfo {
   version: string;
@@ -49,6 +50,11 @@ export const useUpdater = create<UpdaterState>((set) => ({
 
   install: async () => {
     if (!pending) return;
+    // Relaunching drops every open buffer, so unsaved edits need an explicit yes.
+    const unsaved = useEditor.getState().tabs.filter(isDirty).length;
+    if (unsaved > 0 && !window.confirm(`Installing the update restarts Ninja Code and discards unsaved changes in ${unsaved} file(s). Install anyway?`)) {
+      return; // the update stays on offer
+    }
     set({ status: "downloading", progress: 0, error: null });
     let total = 0;
     let downloaded = 0;

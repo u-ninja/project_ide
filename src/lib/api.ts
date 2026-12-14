@@ -4,7 +4,9 @@ import type { DirEntry, FileContent, FsError, ProjectInfo } from "../types/fs";
 // The only place the frontend talks to Rust. Paths are always relative to the open project;
 // Rust enforces the boundary, so nothing here can reach outside it.
 export const api = {
-  openProject: (path: string) => invoke<ProjectInfo>("open_project", { path }),
+  // Rust shows the folder dialog and sets the root; null means the user cancelled. There is
+  // deliberately no path argument: the UI must not be able to choose the project root.
+  openProject: () => invoke<ProjectInfo | null>("open_project"),
   listDir: (rel: string) => invoke<DirEntry[]>("list_dir", { rel }),
   readFile: (rel: string) => invoke<FileContent>("read_file", { rel }),
   // expectedMtimeMs = the mtime seen when the file was read; null = new file or confirmed overwrite.

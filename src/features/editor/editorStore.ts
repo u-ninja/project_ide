@@ -12,6 +12,8 @@ export interface Tab {
   /** ok = normal; stale = a save was refused (disk changed or file deleted); error = could not open. */
   status: "ok" | "stale" | "error";
   error?: string;
+  /** Set while the user is looking at the disk version next to their edits (stale tabs only). */
+  compare?: { diskText: string; deleted: boolean };
 }
 
 export const isDirty = (t: Tab) => t.text !== t.savedText;
@@ -27,8 +29,13 @@ interface EditorState extends EditorData {
   setContent: (rel: string, text: string) => void;
   save: (rel: string) => Promise<void>;
   resolveConflict: (rel: string, choice: "overwrite" | "reload") => Promise<void>;
+  /** Loads the disk version next to the buffer. Changes neither the buffer nor the disk. */
+  openCompare: (rel: string) => Promise<void>;
+  closeCompare: (rel: string) => void;
   /** Returns false (and keeps the tab) when it has unsaved changes and discard was not confirmed. */
   closeTab: (rel: string, opts?: { discard?: boolean }) => boolean;
+  /** Drops every tab without asking (the caller has already confirmed, e.g. opening another folder). */
+  closeAll: () => void;
 }
 
 export const initialEditorState: EditorData = { tabs: [], activePath: null };
@@ -37,6 +44,29 @@ export const useEditor = create<EditorState>((set, get) => {
   const find = (rel: string) => get().tabs.find((t) => t.path === rel);
   const patch = (rel: string, change: Partial<Tab>) =>
     set((s) => ({ tabs: s.tabs.map((t) => (t.path === rel ? { ...t, ...change } : t)) }));
+
+  // One save in flight per file. Overlapping saves would both send the same old mtime: the
+  // second would be refused as a false conflict, or land out of order and leave an older
+  // snapshot on disk while the tab looks clean. Each queued save reads the tab when it runs.
+  const saves = new Map<string, Promise<void>>();
+
+  async function doSave(rel: string) {
+    const tab = find(rel);
+    if (!tab || tab.status === "error") return;
+    const text = tab.text; // snapshot: typing while the save runs stays dirty
+    try {
+      const mtimeMs = await api.writeFile(rel, text, tab.mtimeMs);
+      patch(rel, { savedText: text, mtimeMs, status: "ok", error: undefined });
+    } catch (e) {
+      if (isFsError(e) && e.kind === "stale") {
+        patch(rel, { status: "stale", error: fsErrorMessage(e) });
+      } else if (isFsError(e) && e.kind === "notFound") {
+        patch(rel, { status: "stale", error: "The file was deleted on disk" });
+      } else {
+        patch(rel, { error: fsErrorMessage(e) }); // keep editing; the message shows in a bar
+      }
+    }
+  }
 
   return {
     ...initialEditorState,
@@ -61,22 +91,13 @@ export const useEditor = create<EditorState>((set, get) => {
 
     setContent: (rel, text) => patch(rel, { text }),
 
-    save: async (rel) => {
-      const tab = find(rel);
-      if (!tab || tab.status === "error") return;
-      const text = tab.text; // snapshot: typing while the save runs stays dirty
-      try {
-        const mtimeMs = await api.writeFile(rel, text, tab.mtimeMs);
-        patch(rel, { savedText: text, mtimeMs, status: "ok", error: undefined });
-      } catch (e) {
-        if (isFsError(e) && e.kind === "stale") {
-          patch(rel, { status: "stale", error: fsErrorMessage(e) });
-        } else if (isFsError(e) && e.kind === "notFound") {
-          patch(rel, { status: "stale", error: "The file was deleted on disk" });
-        } else {
-          patch(rel, { error: fsErrorMessage(e) }); // keep editing; the message shows in a bar
-        }
-      }
+    save: (rel) => {
+      const next = (saves.get(rel) ?? Promise.resolve()).then(() => doSave(rel));
+      saves.set(rel, next);
+      void next.finally(() => {
+        if (saves.get(rel) === next) saves.delete(rel);
+      });
+      return next;
     },
 
     resolveConflict: async (rel, choice) => {
@@ -85,10 +106,10 @@ export const useEditor = create<EditorState>((set, get) => {
       try {
         if (choice === "overwrite") {
           const mtimeMs = await api.writeFile(rel, tab.text, null); // null = confirmed overwrite
-          patch(rel, { savedText: tab.text, mtimeMs, status: "ok", error: undefined });
+          patch(rel, { savedText: tab.text, mtimeMs, status: "ok", error: undefined, compare: undefined });
         } else {
           const f = await api.readFile(rel);
-          patch(rel, { text: f.text, savedText: f.text, mtimeMs: f.mtimeMs, status: "ok", error: undefined });
+          patch(rel, { text: f.text, savedText: f.text, mtimeMs: f.mtimeMs, status: "ok", error: undefined, compare: undefined });
         }
       } catch (e) {
         if (choice === "reload" && isFsError(e) && e.kind === "notFound") {
@@ -98,6 +119,19 @@ export const useEditor = create<EditorState>((set, get) => {
         }
       }
     },
+
+    openCompare: async (rel) => {
+      if (!find(rel)) return;
+      try {
+        const f = await api.readFile(rel);
+        patch(rel, { compare: { diskText: f.text, deleted: false } });
+      } catch (e) {
+        if (isFsError(e) && e.kind === "notFound") patch(rel, { compare: { diskText: "", deleted: true } });
+        else patch(rel, { error: fsErrorMessage(e) });
+      }
+    },
+
+    closeCompare: (rel) => patch(rel, { compare: undefined }),
 
     closeTab: (rel, opts) => {
       const { tabs, activePath } = get();
@@ -110,5 +144,7 @@ export const useEditor = create<EditorState>((set, get) => {
       set({ tabs: remaining, activePath: nextActive });
       return true;
     },
+
+    closeAll: () => set({ tabs: [], activePath: null }),
   };
 });

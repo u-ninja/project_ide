@@ -1,13 +1,12 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { open } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
 import { dir, fakeBackend, file } from "../../test/fakeBackend";
 import { Explorer } from "./Explorer";
 import { initialExplorerState, useExplorer } from "./explorerStore";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 const TREE = {
   "": [dir("src"), file("README.md")],
@@ -17,16 +16,15 @@ const TREE = {
 beforeEach(() => {
   vi.clearAllMocks();
   useExplorer.setState({ ...initialExplorerState });
-  vi.mocked(open).mockResolvedValue("/work/proj");
 });
 
 describe("Explorer", () => {
-  it("shows an empty state with an Open Folder button when no project is open", async () => {
+  it("shows an empty state with an Open Folder button; the folder dialog is Rust's (no path sent)", async () => {
+    fakeBackend(TREE, "proj", { cancel: true });
     render(<Explorer />);
     expect(screen.getByText("No folder open")).toBeInTheDocument();
-    vi.mocked(open).mockResolvedValue(null);
     await userEvent.click(screen.getByRole("button", { name: "Open Folder" }));
-    expect(open).toHaveBeenCalledWith({ directory: true, multiple: false });
+    expect(invoke).toHaveBeenCalledWith("open_project");
   });
 
   it("lists the project root as a tree after opening a folder", async () => {
