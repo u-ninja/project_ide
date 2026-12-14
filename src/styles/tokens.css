@@ -1,0 +1,39 @@
+/* Design tokens from the approved mockup. Tailwind v4 turns @theme variables
+   into utilities: bg-canvas, text-muted, border-line, font-mono, text-ui ... */
+@theme {
+  /* Surfaces: ~60% canvas, ~30% panels, ~10% accent */
+  --color-canvas: #0f1012;
+  --color-surface: #121417;
+  --color-panel: #16181b;
+  --color-raised: #1d2026;
+  --color-hover: #1f2227;
+  --color-line: #25282c;
+  --color-line-strong: #343840;
+
+  /* Text */
+  --color-text: #c9ccd1;
+  --color-strong: #e8eaed;
+  --color-muted: #8a8f98;
+  --color-faint: #6b7078;
+
+  /* One accent, plus semantic colors used only for diffs and notes */
+  --color-accent: #8b9bff;
+  --color-accent-ink: #0f1012;
+  --color-add: #5fb878;
+  --color-remove: #e5646e;
+  --color-warn: #e6c78a;
+  --color-success: #9ccf9c;
+
+  /* Type */
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --text-micro: 11px;
+  --text-ui: 12px;
+  --text-ui-lg: 12.5px;
+  --text-body: 13px;
+
+  /* Shape and spacing */
+  --radius-ctl: 6px;
+  --radius-card: 8px;
+  --spacing-row: 24px;
+}
