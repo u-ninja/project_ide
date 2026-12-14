@@ -2,6 +2,7 @@
 
 // LEARN: `mod` declares a child module (a file or folder next to this one). `pub` makes it
 // visible outside the crate, which also stops "unused code" warnings for not-yet-called items.
+pub mod code_index;
 pub mod fs;
 
 // LEARN: cfg_attr applies the attribute only on mobile builds; no-op on desktop.
